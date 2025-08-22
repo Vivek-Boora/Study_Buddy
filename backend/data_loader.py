@@ -1,35 +1,39 @@
-# PDF ingestion + Chroma indexing (example: simple AI agent)
+# backend/data_loader.py
+
+# PDF and DOCX ingestion + chunking logic
 
 import os
+from langchain_community.document_loaders import PyPDFLoader, Docx2txtLoader
+from langchain.text_splitter import RecursiveCharacterTextSplitter
+from unstructured.partition.pdf import partition_pdf
 
-from langchain_groq import ChatGroq
-from dotenv import load_dotenv
+def load_and_chunk(file_path, chunk_size=1000, chunk_overlap=200):
+    """Load a PDF or DOCX file and split it into text chunks. Uses OCR fallback for scanned PDFs."""
+    ext = os.path.splitext(file_path)[1].lower()
+    documents = []
+    if ext == ".pdf":
+        try:
+            loader = PyPDFLoader(file_path)
+            documents = loader.load()
+            if not documents or all(len(doc.page_content.strip()) == 0 for doc in documents):
+                raise ValueError("PDF text extraction failed, trying OCR fallback.")
+        except Exception as e:
+            print(f"[DEBUG] PyPDFLoader failed: {e}. Trying OCR fallback with unstructured...")
+            elements = partition_pdf(file_path, ocr_languages="eng")
+            text = "\n".join([el.text for el in elements if hasattr(el, 'text') and el.text])
+            documents = [type('Doc', (), {'page_content': text, 'metadata': {'source': file_path}})]
+    elif ext in [".docx", ".doc"]:
+        loader = Docx2txtLoader(file_path)
+        documents = loader.load()
+    else:
+        raise ValueError("Unsupported file type: " + ext)
+    print(f"[DEBUG] Loaded {len(documents)} document(s). First 500 chars: {documents[0].page_content[:500] if documents else 'None'}")
+    text_splitter = RecursiveCharacterTextSplitter(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
+    docs = text_splitter.split_documents(documents)
+    print(f"[DEBUG] Split into {len(docs)} chunk(s). First chunk: {docs[0].page_content[:300] if docs else 'None'}")
+    return docs
 
-# Load environment variables from .env
-load_dotenv()
+# PDF ingestion + Chroma indexing
 
-# Get the LLM API key from environment
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-
-def simple_ai_agent(prompt: str) -> str:
-    """Send a prompt to the LLM and return the response."""
-    if not GROQ_API_KEY:
-        return "GROQ_API_KEY not found in environment."
-    
-    llm = ChatGroq(groq_api_key=GROQ_API_KEY, model_name="llama3-8b-8192")
-    
-    try:
-        response = llm.invoke(prompt)  # Send prompt to Groq LLM
-        return response
-    except Exception as e:
-        return f"Error: {e}"
-
-if __name__ == "__main__":
-    print("Simple AI Agent (type 'exit' to quit)")
-    while True:
-        user_input = input("You: ")
-        if user_input.lower() in ["exit", "quit"]:
-            print("Goodbye!")
-            break
-        answer = simple_ai_agent(user_input)
-        print(f"AI: {answer}\n")
+# Only data loading and preprocessing logic should be here.
+from backend.llm_chain import simple_ai_agent
