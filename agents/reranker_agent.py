@@ -2,10 +2,8 @@ import sys
 import os
 from typing import Dict, Any, List
 
-# Add backend to path for imports
-sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'backend'))
-
-from llm_chain import LLMChain  # TODO: Implement this interface
+# Remove problematic imports - these are placeholder modules
+# from llm_chain import LLMChain  # TODO: Implement this interface
 
 class RerankerAgent:
     """
@@ -14,7 +12,9 @@ class RerankerAgent:
     """
     
     def __init__(self):
-        self.llm_chain = LLMChain()  # TODO: Initialize with proper interface
+        # Remove problematic initialization - this is a placeholder module
+        # self.llm_agent = LLMChain()  # TODO: Initialize with proper interface
+        pass
     
     def run(self, query: str, context: Dict[str, Any]) -> Dict[str, Any]:
         """
