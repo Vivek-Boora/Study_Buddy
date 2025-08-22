@@ -1,0 +1,11 @@
+# Core dependencies
+streamlit==1.36.0
+langchain==0.2.5
+langchain-community==0.2.5
+faiss-cpu==1.8.0
+sentence-transformers==2.6.1
+pypdf==4.2.0
+
+# Bonus (for improvements)
+cohere==5.3.4          # for re-ranking (optional)
+ragas==0.1.5           # for RAG evaluation (optional)
