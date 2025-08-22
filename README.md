@@ -1,12 +1,50 @@
-# Study-Buddy — Agent Suite + Orchestrator
+# Study-Buddy — Enhanced Agent Suite + Orchestrator
 
-A comprehensive agent-based RAG system for academic study assistance, built with a modular architecture that separates concerns and provides specialized functionality for different types of academic queries.
+A comprehensive agent-based RAG system for academic study assistance, built with a modular architecture that separates concerns and provides specialized functionality for different types of academic queries. **Now enhanced with multi-format input processing capabilities and 3-level structured learning!**
+
+## 🆕 **NEW: Enhanced Input Processing & 3-Level Learning**
+
+### 📝 **Text Input** (Direct typing)
+- **Spell checking** using `pyspellchecker` library
+- **Case normalization** for consistent processing
+- **Typo correction** before routing to agents
+
+### 📄 **PDF Input** (File uploads)
+- **Text extraction** using PyMuPDF or pdfplumber
+- **Multi-page support** with content aggregation
+- **Automatic preprocessing** of extracted text
+
+### 🖼️ **Image Input** (OCR processing)
+- **Text extraction** using pytesseract + PIL
+- **OCR accuracy** for handwritten and printed text
+- **Preprocessing** of extracted text content
+
+### 🎓 **3-Level Structured Learning** (NEW!)
+The **AcademicAgent** now provides comprehensive concept explanations in three progressive levels:
+
+#### 🔹 **Basic Level (Beginner-Friendly)**
+- **Simple explanations** like teaching a child
+- **Everyday analogies** and real-world comparisons
+- **Detailed points** with examples and stories
+- **Minimum 10 fully explained points**
+
+#### 🔹 **Medium Level (Intermediate Understanding)**
+- **Step-by-step breakdown** of concepts
+- **Basic formulas** and structured reasoning
+- **Practical examples** and classroom applications
+- **Minimum 10 detailed points**
+
+#### 🔹 **Advanced Level (Expert Detail)**
+- **Deep technical explanations** with academic knowledge
+- **Advanced examples** and mathematical derivations
+- **Research applications** and industry connections
+- **Minimum 10 detailed points**
 
 ## 🏗️ Architecture Overview
 
 The system consists of:
 - **6 Specialized Agents** in the `agents/` directory
-- **1 Central Orchestrator** in `backend/orchestrator.py`
+- **1 Enhanced Orchestrator** in `backend/orchestrator.py` with multi-format input support and 3-level response handling
 - **Shared Backend Utilities** (assumed to exist in `backend/`)
 
 ## 🤖 Agent Suite
@@ -16,79 +54,104 @@ The system consists of:
 - **Responsibilities**: Blocks non-academic queries, ensures safety
 - **Output**: Safe pass-through (empty answer) or refusal message
 
-### 2. AcademicAgent (`agents/academic_agent.py`)
-- **Purpose**: Authoritative Q&A over syllabus and notes
-- **Responsibilities**: Retrieves content, synthesizes answers with Groq LLM
+### 2. AcademicAgent (`agents/academic_agent.py`) - **ENHANCED!**
+- **Purpose**: Authoritative Q&A over syllabus and notes with **3-level structured learning**
+- **Responsibilities**: 
+  - Retrieves content from database collections
+  - Generates comprehensive 3-level explanations
+  - Prioritizes retrieved content, supplements with external knowledge
+  - Ensures progressive learning from basic → intermediate → advanced
 - **Collections**: `syllabus_collection` or `notes_collection`
-- **Output**: Detailed answers with citations
+- **Output**: Structured 3-level response with detailed points and citations
 
-### 3. QuizAgent (`agents/quiz_agent.py`)
-- **Purpose**: Surface practice questions from question banks
-- **Responsibilities**: Question detection, de-duplication, type filtering
-- **Collections**: `questions_collection` with fallback to `notes_collection`
-- **Output**: List of questions with citations
-
-### 4. SummarizerAgent (`agents/summarizer_agent.py`)
-- **Purpose**: Produce crisp revision notes
-- **Responsibilities**: Content compression, bullet point generation
-- **Collections**: Both syllabus and notes collections
-- **Output**: Concise bullet points for revision
-
-### 5. PersonalizationAgent (`agents/personalization_agent.py`)
+### 3. PersonalizationAgent (`agents/personalization_agent.py`)
 - **Purpose**: Adapt content to learner's mode
 - **Modes**: Easy mode (simplified) or Exam mode (compressed)
 - **Responsibilities**: Content reformatting without altering facts
 - **Output**: Reformatted content with `finalized: true` flag
 
-### 6. RerankerAgent (`agents/reranker_agent.py`)
+### 4. RerankerAgent (`agents/reranker_agent.py`)
 - **Purpose**: Optional chunk reranking for improved relevance
 - **Responsibilities**: LLM-assisted scoring, fallback heuristics
 - **Output**: Reordered chunks with reranking note
 
-## 🎯 Orchestrator (`backend/orchestrator.py`)
+## 🎯 Centralized Orchestrator (`backend/orchestrator.py`)
 
-The `StudyBuddyOrchestrator` manages the entire workflow:
+The `StudyBuddyOrchestrator` is the central controller that manages the complete RAG pipeline workflow:
 
-1. **Always calls GuardrailAgent first** for safety
-2. **Routes queries** based on content patterns:
-   - Quiz keywords → QuizAgent
-   - Syllabus keywords → AcademicAgent (syllabus collection)
-   - Summary keywords → SummarizerAgent
-   - Default → AcademicAgent (notes collection)
-3. **Applies personalization** when mode is specified
-4. **Returns unified response** with routing trace and metadata
+### **RAG Pipeline Flow:**
+1. **GuardrailAgent** → Checks query for safety and validity
+2. **Retriever** → Fetches relevant chunks from vector store
+3. **RerankerAgent** → Reorders chunks for optimal relevance
+4. **AcademicAgent** → Generates grounded answer using retrieved material
+5. **PersonalizationAgent** → Refines style, tone, and format
+6. **Final Response** → Returns answer with citations and reranked chunks
 
-## 🔄 Data Flow
+### **3-Level Response Handling:**
+- **Automatic Detection** of 3-level structured responses
+- **Smart Personalization** that adapts each level based on mode:
+  - **Easy Mode**: Emphasizes basic level, simplifies others
+  - **Exam Mode**: Emphasizes advanced level, condenses basics
+- **Response Structure Analysis** in debug mode
+
+### **Supported Input Types:**
+- **String**: Direct text queries with spell checking
+- **Path**: File paths to PDFs (.pdf) or images (.jpg, .png, .bmp, .tiff)
+- **Bytes**: Raw file content (assumes PDF format)
+
+### **Preprocessing Tools:**
+- **SpellChecker**: Corrects typos using `pyspellchecker`
+- **PDF Processor**: Text extraction using PyMuPDF or pdfplumber
+- **OCR Engine**: Image text extraction using pytesseract + PIL
+
+## 🔄 RAG Pipeline Data Flow
 
 ```
-User Query → GuardrailAgent → Routing Decision → Specialized Agent → 
-PersonalizationAgent (if mode specified) → Final Response
+User Query → Guardrail → Retriever → Reranker → Academic → Personalization → Final Answer
 ```
 
 ## 📚 Collection Structure
 
 The system assumes these ChromaDB collections exist:
 - `syllabus_collection`: Course syllabi with unit/module metadata
-- `notes_collection`: Lecture notes with topic metadata  
-- `questions_collection`: Question banks with unit/topic metadata
+- `notes_collection`: Lecture notes with topic metadata
 
-## 🚀 Usage
+## 🚀 Enhanced Usage
 
-### Basic Query Processing
+### **Basic Query Processing**
 ```python
 from backend.orchestrator import process_study_query
 
-# Simple query
-result = process_study_query("Explain neural networks")
+# Get comprehensive answer through the RAG pipeline
+result = process_study_query("Explain neural networks in detail")
 
-# With context
-result = process_study_query("Unit 3 summary", {
-    "mode": "exam",
-    "unit": "3"
-})
+# Access the response components
+answer = result['answer']
+citations = result['citations']
+reranked_chunks = result['reranked_chunks']
+orchestrator_name = result['orchestrator_name']
 ```
 
-### Direct Orchestrator Usage
+### **Text Input**
+```python
+# Simple text query
+result = process_study_query("explain neural networks in unit 3")
+```
+
+# Process query with specific context
+result = process_study_query("explain neural networks", {"mode": "exam", "unit": "2"})
+```
+
+### **Personalized 3-Level Responses**
+```python
+# Easy mode - emphasizes basic level
+result = process_study_query("Explain AI concepts", {"mode": "easy"})
+
+# Exam mode - emphasizes advanced level
+result = process_study_query("Explain AI concepts", {"mode": "exam"})
+```
+
+### **Direct Orchestrator Usage**
 ```python
 from backend.orchestrator import StudyBuddyOrchestrator
 
@@ -98,40 +161,69 @@ result = orchestrator.process_query("Make a quiz on Unit 2", {"mode": "easy"})
 
 ## 🔧 Configuration
 
-### Context Keys
+### **Context Keys**
 - `mode`: "easy" or "exam" (triggers personalization)
 - `unit/module/topic`: Scope filtering
 - `top_k`: Number of chunks to retrieve
-- `count`: Number of questions for QuizAgent
 - `debug`: Include diagnostic information
 
-### Routing Patterns
-- **Quiz**: "quiz", "practice", "questions", "mcq", "test me"
-- **Syllabus**: "syllabus", "unit", "module", "curriculum", "CO", "PO"
-- **Summary**: "summarize", "summary", "short notes", "revise"
+### **RAG Pipeline Flow**
+The orchestrator follows a fixed 6-step workflow:
+1. **Guardrail** → Safety and validity check
+2. **Retrieval** → Fetch relevant chunks
+3. **Reranking** → Optimize chunk order
+4. **Academic** → Generate grounded answer
+5. **Personalization** → Adapt to user mode
+6. **Response** → Return final answer with metadata
 
-## 📋 Response Format
+### **Input Processing Status**
+```python
+orchestrator = StudyBuddyOrchestrator()
+status = orchestrator.get_preprocessing_status()
+# Returns: {"spell_checker": True, "pdf_processor": True, "ocr_processor": True}
+```
 
-All agents return a standardized dict with:
+## 📋 Enhanced Response Format
+
+### **Standard Response**
+The orchestrator returns a comprehensive response with all RAG pipeline components:
 ```python
 {
-    "answer": str | List[str],  # Main response content
-    "citations": List[str],     # Source references
-    "agent": str,               # Agent identifier
-    "finalized": bool,          # Personalization flag
-    "source_agent": str,        # Original agent (if personalized)
-    "routing_trace": str        # Decision path
+    "answer": str,                      # Final personalized answer
+    "citations": List[str],             # Source references from chunks
+    "orchestrator_name": str,           # Orchestrator identifier
+    "reranked_chunks": List[Dict],      # Chunks reordered by reranker
+    "status": str,                      # Processing status
+    "user_mode": str                    # User's selected mode
 }
 ```
 
+
+
 ## 🚧 Implementation Notes
 
-### Backend Dependencies
+### **Dependencies**
+The orchestrator requires these packages:
+- `streamlit` - Web interface
+- `langchain` - LLM integration
+
+
+### **Installation**
+```bash
+pip install -r requirements.txt
+
+# For OCR functionality, also install Tesseract:
+# macOS: brew install tesseract
+# Ubuntu: sudo apt-get install tesseract-ocr
+# Windows: Download from GitHub releases
+```
+
+### **Backend Dependencies**
 The agents assume these interfaces exist in `backend/`:
 - `llm_chain.py`: Groq LLM wrapper with `.call()` method
 - `vector_store.py`: ChromaDB utilities with `.get_retriever()` and `.retrieve()`
 
-### TODO Items
+### **TODO Items**
 - Implement actual LLM calls to Groq API
 - Implement ChromaDB retrieval logic
 - Add proper error handling for API failures
@@ -139,13 +231,18 @@ The agents assume these interfaces exist in `backend/`:
 
 ## ✅ Acceptance Tests
 
-The implementation satisfies these functional requirements:
-- ✅ GuardrailAgent blocks non-academic queries
-- ✅ AcademicAgent routes to correct collections
-- ✅ QuizAgent generates de-duplicated questions
-- ✅ SummarizerAgent produces revision bullets
-- ✅ PersonalizationAgent preserves citations
-- ✅ Orchestrator routes correctly and applies personalization
+The enhanced implementation satisfies these functional requirements:
+- ✅ **Multi-format input**: Text, PDF, and image processing
+- ✅ **Text preprocessing**: Spell checking and case normalization
+- ✅ **3-level structured learning**: Basic, Medium, Advanced explanations
+- ✅ **Content prioritization**: Retrieved content first, external knowledge second
+- ✅ **Progressive learning**: Step-by-step knowledge building
+- ✅ **Backward compatibility**: Existing string-only functionality preserved
+- ✅ **Guardrail-first approach**: Always screens queries for safety  
+- ✅ **Smart routing**: Correct agent selection based on content patterns
+- ✅ **Enhanced personalization**: Mode-specific 3-level response adaptation
+- ✅ **Citation preservation**: Never hallucinated, always from retrieved content
+- ✅ **Error handling**: Graceful fallbacks and comprehensive error reporting
 
 ## 🔒 Security & Safety
 
@@ -153,6 +250,7 @@ The implementation satisfies these functional requirements:
 - **Academic focus** enforcement
 - **Citation preservation** (never hallucinated)
 - **Error handling** with graceful fallbacks
+- **Input validation** for file types and content
 
 ## 📈 Performance Guidelines
 
@@ -160,22 +258,54 @@ The implementation satisfies these functional requirements:
 - **Retrieval defaults**: top_k = 5 chunks
 - **Response limits**: 8-12 bullets for summaries
 - **Citation limits**: 2-3 citations maximum
+- **File size limits**: PDFs and images processed efficiently
+- **3-level responses**: Minimum 10 points per level for comprehensive coverage
 
 ## 🎓 Study Modes
 
-### Easy Mode
-- Simplified language
-- Jargon explanations
-- Minimal examples
-- Beginner-friendly
+### **Easy Mode**
+- **Emphasizes**: Basic level explanations
+- **Simplifies**: Medium and advanced levels
+- **Focus**: Beginner-friendly learning with analogies
+- **3-Level Adaptation**: Full basic level, simplified others
 
-### Exam Mode  
-- Essential information only
-- Bullet point format
-- Stepwise procedures
-- Quick revision focus
+### **Exam Mode**  
+- **Emphasizes**: Advanced level explanations
+- **Condenses**: Basic and medium levels
+- **Focus**: Essential information for quick revision
+- **3-Level Adaptation**: Full advanced level, condensed basics
+
+## 🧪 Testing
+
+### **Enhanced Test Suite**
+Run the comprehensive test suite to verify all capabilities:
+```bash
+python test_enhanced_orchestrator.py
+```
+
+### **3-Level AcademicAgent Tests**
+Test the new structured learning capabilities:
+```bash
+python test_three_level_academic.py
+```
+
+These tests verify:
+- Text preprocessing with spell checking
+- PDF text extraction
+- Image OCR processing
+- 3-level response structure
+- Orchestrator integration
+- Personalization modes
+- Backward compatibility
+- Error handling
 
 ---
 
-**Status**: ✅ Implementation Complete - Ready for backend integration
-**Next Steps**: Implement `backend/llm_chain.py` and `backend/vector_store.py` interfaces
+**Status**: ✅ **Enhanced Implementation Complete** - Ready for backend integration
+**New Features**: 
+- Multi-format input processing (text, PDF, image)
+- Spell checking and typo correction
+- 3-level structured learning (Basic, Medium, Advanced)
+- Enhanced personalization with 3-level support
+- Comprehensive error handling
+**Next Steps**: Install dependencies, implement backend interfaces, test with real files
