@@ -27,10 +27,22 @@ class AcademicAgent:
     """
     Enhanced AcademicAgent that provides authoritative Q&A over uploaded documents using RAG.
     Now includes 3-level depth explanations and proper ChromaDB integration for document retrieval.
+
+# Remove problematic imports - these are placeholder modules
+# from llm_chain import LLMChain  # TODO: Implement this interface
+# from vector_store import VectorStore  # TODO: Implement this interface
+
+class AcademicAgent:
+    """
+    Enhanced AcademicAgent that provides authoritative Q&A over syllabus and notes collections.
+    Now includes 3-level depth explanations: Basic, Medium, and Advanced levels.
     Provides precise answers based on retrieved content with citations.
     """
     
     def __init__(self):
+        # Remove problematic initializations - these are placeholder modules
+        # self.llm_chain = LLMChain()  # TODO: Initialize with proper interface
+        # self.vector_store = VectorStore()  # TODO: Initialize with proper interface
         self.default_top_k = 5
         self.max_context_chars = 6000
         
@@ -69,6 +81,18 @@ class AcademicAgent:
         """
         # Determine source collection and mode
         source_collection = context.get('source_collection', 'user_documents')
+
+        Generate authoritative answer based on retrieved content with 3-level depth.
+        
+        Args:
+            query: User's question
+            context: Dict with source_collection, top_k, unit, module, topic, mode
+            
+        Returns:
+            Dict with answer (3-level structured), citations, and agent fields
+        """
+        # Determine source collection
+        source_collection = context.get('source_collection', 'notes_collection')
         top_k = context.get('top_k', self.default_top_k)
         unit = context.get('unit')
         module = context.get('module')
@@ -94,6 +118,15 @@ class AcademicAgent:
             
             if not retrieved_chunks:
                 return self._handle_no_content(query, source_collection, username)
+        
+        try:
+            # Retrieve relevant chunks
+            retrieved_chunks = self._retrieve_content(
+                query, source_collection, top_k, unit, module, topic
+            )
+            
+            if not retrieved_chunks:
+                return self._handle_no_content(query, source_collection)
             
             # Prepare context for LLM
             context_text = self._prepare_context(retrieved_chunks)
@@ -105,6 +138,8 @@ class AcademicAgent:
             else:
                 # Generate simple text answer by default
                 answer = self._generate_simple_answer(query, context_text, context)
+            # Generate 3-level answer using Groq LLM
+            answer = self._generate_three_level_answer(query, context_text, context)
             
             # Extract citations
             citations = self._extract_citations(retrieved_chunks)
@@ -115,6 +150,8 @@ class AcademicAgent:
                 "agent": "academic",
                 "rag_used": bool(retrieved_chunks),
                 "chunks_retrieved": len(retrieved_chunks)
+
+                "agent": "academic"
             }
             
         except Exception as e:
@@ -171,6 +208,37 @@ class AcademicAgent:
             
         except Exception as e:
             print(f"ChromaDB retrieval error: {e}")
+
+    def _retrieve_content(self, query: str, collection: str, top_k: int, 
+                         unit: str = None, module: str = None, topic: str = None) -> List[Dict]:
+        """Retrieve content from the specified collection."""
+        # TODO: Implement actual retrieval using vector_store
+        # This is a placeholder that assumes the interface exists
+        try:
+            # Mock retrieval - replace with actual implementation
+            # retriever = self.vector_store.get_retriever(collection)
+            # results = retriever.retrieve(query, top_k)
+            
+            # Filter by metadata if provided
+            if unit or module or topic:
+                filtered_results = []
+                for result in results:
+                    metadata = result.get('metadata', {})
+                    if unit and metadata.get('unit') == unit:
+                        filtered_results.append(result)
+                    elif module and metadata.get('module') == module:
+                        filtered_results.append(result)
+                    elif topic and metadata.get('topic') == topic:
+                        filtered_results.append(result)
+                    elif not (unit or module or topic):
+                        filtered_results.append(result)
+                
+                return filtered_results[:top_k]
+            
+            return results[:top_k]
+            
+        except Exception as e:
+            print(f"Retrieval error: {e}")
             return []
     
     def _prepare_context(self, chunks: List[Dict]) -> str:
@@ -193,6 +261,19 @@ class AcademicAgent:
             elif metadata.get('module'):
                 chunk_text += f" (Module {metadata['module']})"
             chunk_text += "\n\n"
+
+            
+            # Format chunk with metadata
+            chunk_text = f"Content: {content}\n"
+            if metadata.get('filename'):
+                chunk_text += f"Source: {metadata['filename']}"
+                if metadata.get('page'):
+                    chunk_text += f" — p. {metadata['page']}"
+                if metadata.get('unit'):
+                    chunk_text += f" (Unit {metadata['unit']})"
+                elif metadata.get('module'):
+                    chunk_text += f" (Module {metadata['module']})"
+                chunk_text += "\n\n"
             
             # Check if adding this chunk would exceed context limit
             if total_chars + len(chunk_text) > self.max_context_chars:
@@ -205,6 +286,8 @@ class AcademicAgent:
     
     def _generate_three_level_answer(self, query: str, context: str, user_context: Dict[str, Any]) -> Dict[str, Any]:
         """Generate 3-level depth answer using LLM with retrieved document context."""
+
+        """Generate 3-level depth answer using Groq LLM."""
         
         # Build context information
         context_info = []
@@ -222,7 +305,10 @@ class AcademicAgent:
         
         User Question: {query}{context_str}
         
+
         Retrieved Content from User's Uploaded Documents:
+
+        Retrieved Content from Database:
         {context}
         
         Your task is to provide a comprehensive 3-level explanation that progressively builds understanding.
@@ -234,6 +320,7 @@ class AcademicAgent:
         4. Each level must have at least 10 detailed points
         5. Make each point fully explained, not just bullet phrases
         6. Base your answers primarily on the user's uploaded documents
+
         
         RESPONSE FORMAT:
         
@@ -243,6 +330,7 @@ class AcademicAgent:
         - Each point must be detailed and expanded with examples
         - Minimum 10 fully explained points
         - Base explanations on the retrieved document content
+
         
         🔹 MEDIUM LEVEL (Intermediate Understanding):
         - Provide step-by-step breakdown with more technical details
@@ -250,6 +338,7 @@ class AcademicAgent:
         - Connect to classroom applications and real-world scenarios
         - Minimum 10 detailed points
         - Expand on concepts found in the documents
+
         
         🔹 ADVANCED LEVEL (Expert Detail):
         - Deep technical explanation using academic/theoretical knowledge
@@ -257,7 +346,7 @@ class AcademicAgent:
         - Connect to current research, industry applications, and theoretical frameworks
         - Minimum 10 detailed points
         - Synthesize document content with advanced knowledge
-        
+
         CONTENT PRIORITY:
         1. First: Use ALL relevant information from the retrieved content
         2. Second: If more depth needed, add general domain knowledge (mark as "General Knowledge:")
@@ -282,6 +371,18 @@ class AcademicAgent:
             
         except Exception as e:
             print(f"LLM error in three-level generation: {e}")
+
+            # Mock LLM call - replace with actual implementation
+            # response = self.llm_chain.call(prompt)
+            
+            # For now, return a mock response since LLM chain is not implemented
+            mock_response = self._generate_mock_three_level_response(query, context)
+            structured_answer = self._parse_three_level_response(mock_response)
+            
+            return structured_answer
+            
+        except Exception as e:
+ 
             return self._handle_llm_error(str(e))
     
     def _parse_three_level_response(self, llm_response: str) -> Dict[str, Any]:
@@ -406,12 +507,17 @@ class AcademicAgent:
         for chunk in chunks:
             metadata = chunk.get('metadata', {})
             source_file = chunk.get('source_file', 'Unknown')
+
+            filename = metadata.get('filename', 'Unknown')
+
             page = metadata.get('page')
             unit = metadata.get('unit')
             module = metadata.get('module')
             
             # Create citation string
             citation = source_file
+
+            citation = filename
             if page:
                 citation += f" — p. {page}"
             if unit:
@@ -487,6 +593,31 @@ class AcademicAgent:
                 "agent": "academic",
                 "rag_used": False
             }
+    def _handle_no_content(self, query: str, collection: str) -> Dict[str, Any]:
+        """Handle case when no relevant content is found."""
+        collection_name = collection.replace('_collection', '').replace('_', ' ')
+        
+        return {
+            "answer": {
+                'basic_level': {
+                    'title': 'Basic Level (General Knowledge)',
+                    'description': 'Basic explanation using general domain knowledge',
+                    'points': [f"No specific content found in {collection_name}. This explanation uses general knowledge about the topic."]
+                },
+                'medium_level': {
+                    'title': 'Medium Level (General Knowledge)',
+                    'description': 'Intermediate explanation using general domain knowledge',
+                    'points': ["Content not available in indexed materials. Consider adding relevant course materials."]
+                },
+                'advanced_level': {
+                    'title': 'Advanced Level (General Knowledge)',
+                    'description': 'Advanced explanation using general domain knowledge',
+                    'points': ["For detailed technical information, please ensure relevant materials are indexed in the system."]
+                }
+            },
+            "citations": [],
+            "agent": "academic"
+        }
     
     def _handle_error(self, query: str, error: str) -> Dict[str, Any]:
         """Handle errors during processing."""
@@ -495,6 +626,26 @@ class AcademicAgent:
             "citations": [],
             "agent": "academic",
             "rag_used": False
+
+            "answer": {
+                'basic_level': {
+                    'title': 'Error',
+                    'description': 'Processing error occurred',
+                    'points': [f"Sorry, I encountered an error while processing your question: {error}"]
+                },
+                'medium_level': {
+                    'title': 'Error',
+                    'description': 'Processing error occurred',
+                    'points': ["Please try again or rephrase your query."]
+                },
+                'advanced_level': {
+                    'title': 'Error',
+                    'description': 'Processing error occurred',
+                    'points': ["If the problem persists, check system configuration."]
+                }
+            },
+            "citations": [],
+            "agent": "academic"
         }
     
     def _handle_llm_error(self, error: str) -> Dict[str, Any]:
@@ -559,3 +710,24 @@ class AcademicAgent:
     def _generate_mock_simple_response(self, query: str, context: str) -> str:
         """Generate a mock simple response for testing."""
         return f"Based on your uploaded documents, here's what I found about '{query}': The content shows relevant details that address your query. This explanation provides a straightforward understanding of the topic using the information retrieved from your documents. If you need more specific details, try asking a more targeted question or upload additional relevant materials."
+
+            "answer": {
+                'basic_level': {
+                    'title': 'LLM Error',
+                    'description': 'Language model processing error',
+                    'points': [f"Error generating detailed explanation: {error}"]
+                },
+                'medium_level': {
+                    'title': 'LLM Error',
+                    'description': 'Language model processing error',
+                    'points': ["Please try again or contact support if the issue persists."]
+                },
+                'advanced_level': {
+                    'title': 'LLM Error',
+                    'description': 'Language model processing error',
+                    'points': ["System may be experiencing temporary issues."]
+                }
+            },
+            "citations": [],
+            "agent": "academic"
+        }

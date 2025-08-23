@@ -26,4 +26,13 @@ pyspellchecker>=0.7.2
 rapidfuzz>=3.0.0
 pymongo>=4.5.0
 
+
+# Vector store (choose one)
+# chromadb>=0.4.0  # For ChromaDB
+# faiss-cpu>=1.7.4  # For FAISS
+
+# LLM integration
+# groq>=0.4.0  # For Groq API
+# openai>=1.0.0  # For OpenAI API
+
 # Note: Install the specific vector store and LLM provider you plan to use
