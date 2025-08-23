@@ -6,13 +6,11 @@ from datetime import datetime
 import logging
 
 import chromadb
-from chromadb.config import Settings
-from chromadb.errors import CollectionNotFoundError
 
 from langchain_community.document_loaders import Docx2txtLoader, PyPDFLoader
 from langchain_community.embeddings import HuggingFaceEmbeddings
-from langchain.text_splitter import RecursiveCharacterTextSplitter
-from langchain.schema import Document
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_core.documents import Document
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -24,18 +22,14 @@ class MultiUserChromaManager:
     Each user gets their own collection and file storage directory.
     """
     
-    def __init__(self, base_persist_dir: str = "chroma_db", base_uploads_dir: str = "data/uploads"):
+    def __init__(self, base_persist_dir: str = "../chroma_db", base_uploads_dir: str = "data/uploads"):
         self.base_persist_dir = base_persist_dir
         self.base_uploads_dir = base_uploads_dir
         self._ensure_directories()
         
-        # Initialize ChromaDB client with user-specific persistence
-        settings = Settings(
-            chroma_db_impl="duckdb+parquet", 
-            persist_directory=base_persist_dir,
-            anonymized_telemetry=False
-        )
-        self.client = chromadb.Client(settings)
+        # Initialize ChromaDB client with modern configuration
+        # We'll create separate clients for each user
+        self.client = None  # Will be initialized per user
         
         # Initialize embeddings model
         try:
@@ -67,9 +61,15 @@ class MultiUserChromaManager:
         os.makedirs(user_chroma_dir, exist_ok=True)
         return user_chroma_dir
     
+    def _get_user_chroma_client(self, user_id: str):
+        """Get a ChromaDB client for a specific user."""
+        user_chroma_dir = self._get_user_chroma_dir(user_id)
+        return chromadb.PersistentClient(path=user_chroma_dir)
+    
     def _get_user_collection_name(self, user_id: str) -> str:
         """Generate collection name for a user."""
-        return f"user_{user_id}_collection"
+        # Since each user has their own ChromaDB instance, we can use a simple name
+        return "documents"
     
     def create_or_get_user_collection(self, user_id: str) -> chromadb.api.models.Collection.Collection:
         """
@@ -83,22 +83,30 @@ class MultiUserChromaManager:
         """
         collection_name = self._get_user_collection_name(user_id)
         
+        # Get user-specific ChromaDB client
+        user_client = self._get_user_chroma_client(user_id)
+        
         try:
             # Try to get existing collection
-            collection = self.client.get_collection(name=collection_name)
+            collection = user_client.get_collection(name=collection_name)
             logger.info(f"Retrieved existing collection for user {user_id}")
-        except CollectionNotFoundError:
-            # Create new collection if it doesn't exist
-            collection = self.client.create_collection(
-                name=collection_name,
-                metadata={
-                    "user_id": user_id, 
-                    "created_at": datetime.now().isoformat(),
-                    "collection_type": "user_documents",
-                    "embedding_model": "all-MiniLM-L6-v2"
-                }
-            )
-            logger.info(f"Created new collection '{collection_name}' for user {user_id}")
+        except Exception as e:
+            # Handle any collection-related errors (collection not found, invalid, etc.)
+            if "not found" in str(e).lower() or "does not exist" in str(e).lower():
+                # Create new collection if it doesn't exist
+                collection = user_client.create_collection(
+                    name=collection_name,
+                    metadata={
+                        "user_id": user_id, 
+                        "created_at": datetime.now().isoformat(),
+                        "collection_type": "user_documents",
+                        "embedding_model": "all-MiniLM-L6-v2"
+                    }
+                )
+                logger.info(f"Created new collection '{collection_name}' for user {user_id}")
+            else:
+                # Re-raise if it's a different type of error
+                raise
         
         return collection
     
@@ -241,8 +249,8 @@ class MultiUserChromaManager:
                 embeddings=embeddings
             )
             
-            # Persist changes to disk
-            self.client.persist()
+            # ChromaDB PersistentClient automatically persists changes
+            # No need to call persist() method
             
             logger.info(f"Successfully added {len(chunks)} chunks for user {user_id}")
             logger.info(f"Collection '{collection.name}' now contains {collection.count()} total chunks")
@@ -500,32 +508,48 @@ class MultiUserChromaManager:
             Dictionary with system information
         """
         try:
-            collections = self.client.list_collections()
-            total_collections = len(collections)
-            
+            # Since we now have separate ChromaDB directories per user,
+            # we need to scan the directory structure
             system_info = {
                 "success": True,
-                "total_collections": total_collections,
+                "total_collections": 0,
                 "collections": [],
                 "base_persist_dir": self.base_persist_dir,
                 "base_uploads_dir": self.base_uploads_dir,
                 "embedding_model": "all-MiniLM-L6-v2"
             }
             
-            for collection in collections:
-                try:
-                    count = collection.count()
-                    system_info["collections"].append({
-                        "name": collection.name,
-                        "metadata": collection.metadata,
-                        "count": count
-                    })
-                except Exception:
-                    system_info["collections"].append({
-                        "name": collection.name,
-                        "metadata": collection.metadata,
-                        "count": "Unknown"
-                    })
+            # Scan for user directories
+            if os.path.exists(self.base_persist_dir):
+                user_dirs = [d for d in os.listdir(self.base_persist_dir) 
+                           if os.path.isdir(os.path.join(self.base_persist_dir, d)) and d.startswith("users")]
+                
+                for user_dir in user_dirs:
+                    user_id = user_dir.replace("users/", "").replace("users\\", "")
+                    try:
+                        user_client = self._get_user_chroma_client(user_id)
+                        collections = user_client.list_collections()
+                        
+                        for collection in collections:
+                            try:
+                                count = collection.count()
+                                system_info["collections"].append({
+                                    "name": collection.name,
+                                    "user_id": user_id,
+                                    "metadata": collection.metadata,
+                                    "count": count
+                                })
+                                system_info["total_collections"] += 1
+                            except Exception:
+                                system_info["collections"].append({
+                                    "name": collection.name,
+                                    "user_id": user_id,
+                                    "metadata": collection.metadata,
+                                    "count": "Unknown"
+                                })
+                                system_info["total_collections"] += 1
+                    except Exception as e:
+                        logger.warning(f"Could not access collections for user {user_id}: {e}")
             
             return system_info
             

@@ -1,4 +1,5 @@
 import os
+import logging
 from typing import Optional, Dict
 from datetime import datetime
 
@@ -6,14 +7,20 @@ from fastapi import FastAPI, File, HTTPException, UploadFile, Form
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from .chroma_manager import chroma_manager
-from .conversation_manager import conversation_manager
+from chroma_manager import chroma_manager
+from conversation_manager import conversation_manager
+import orchestrator
+
+# Configure logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="StudyBuddy Multi-User RAG API", version="1.0.0")
 
 class QueryRequest(BaseModel):
     query: str
     top_k: Optional[int] = 5
+    mode: Optional[str] = "simple"  # "simple", "easy", "medium", "hard"
 
 class UserStatsResponse(BaseModel):
     user_id: str
@@ -116,7 +123,7 @@ async def query_user_collection(user_id: str, body: QueryRequest):
             query_text=body.query,
             top_k=body.top_k
         )
-        
+
         if result["success"]:
             # Log the query for analytics
             try:
@@ -127,7 +134,32 @@ async def query_user_collection(user_id: str, body: QueryRequest):
                 )
             except Exception as e:
                 logger.warning(f"Failed to log query: {e}")
-            
+
+            # Build simple context from top results for LLM refinement
+            top_results = result.get("results", [])[:5]
+            context_parts = []
+            for idx, r in enumerate(top_results):
+                content = r.get("content", "")
+                source = r.get("source_file") or r.get("metadata", {}).get("source", "unknown")
+                context_parts.append(f"Section {idx+1} (source={source}):\n{content}")
+
+            if context_parts:
+                separator = '\n\n'
+                enhanced_query = (
+                    f"Based on the following document content retrieved through vector search, answer the question: {body.query}\n\n"
+                    f"Document Content:\n{separator.join(context_parts)}\n\n"
+                    "Instructions: Use ONLY the information from the document content above. If the documents do not contain the answer, say so. Be concise but specific."
+                )
+            else:
+                enhanced_query = body.query
+
+            # Call orchestrator to refine/format the answer using the LLM agents
+            try:
+                llm_response = orchestrator.process_study_query(enhanced_query, context={"mode": body.mode})
+            except Exception as e:
+                logger.error(f"Orchestrator error: {e}")
+                llm_response = {"answer": None, "error": str(e)}
+
             return JSONResponse(
                 status_code=200,
                 content={
@@ -135,7 +167,79 @@ async def query_user_collection(user_id: str, body: QueryRequest):
                     "user_id": user_id,
                     "query": body.query,
                     "results": result["results"],
-                    "total_results": result["total_results"],
+                    "total_results": result.get("total_results", len(result.get("results", []))),
+                    "llm_answer": llm_response,
+                    "queried_at": datetime.now().isoformat()
+                }
+            )
+        else:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Query failed: {result.get('error', 'Unknown error')}"
+            )
+            
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Query failed: {str(e)}")
+
+@app.post("/users/{user_id}/query/multilevel")
+async def query_user_collection_multilevel(user_id: str, body: QueryRequest):
+    """
+    Query the given user's collection and return multilevel (easy/medium/hard) answer.
+    
+    This endpoint returns results from the specific user's documents with 3-level depth explanations.
+    """
+    try:
+        result = chroma_manager.query_user_collection(
+            user_id=user_id,
+            query_text=body.query,
+            top_k=body.top_k
+        )
+
+        if result["success"]:
+            # Log the query for analytics
+            try:
+                conversation_manager.log_document_query(
+                    user_id=user_id,
+                    query=body.query,
+                    results=result["results"]
+                )
+            except Exception as e:
+                logger.warning(f"Failed to log query: {e}")
+
+            # Build simple context from top results for LLM refinement
+            top_results = result.get("results", [])[:5]
+            context_parts = []
+            for idx, r in enumerate(top_results):
+                content = r.get("content", "")
+                source = r.get("source_file") or r.get("metadata", {}).get("source", "unknown")
+                context_parts.append(f"Section {idx+1} (source={source}):\n{content}")
+
+            if context_parts:
+                separator = '\n\n'
+                enhanced_query = (
+                    f"Based on the following document content retrieved through vector search, answer the question: {body.query}\n\n"
+                    f"Document Content:\n{separator.join(context_parts)}\n\n"
+                    "Instructions: Use ONLY the information from the document content above. If the documents do not contain the answer, say so. Be concise but specific."
+                )
+            else:
+                enhanced_query = body.query
+
+            # Call orchestrator to refine/format the answer using the LLM agents with multilevel mode
+            try:
+                llm_response = orchestrator.process_study_query(enhanced_query, context={"mode": "easy"})
+            except Exception as e:
+                logger.error(f"Orchestrator error: {e}")
+                llm_response = {"answer": None, "error": str(e)}
+
+            return JSONResponse(
+                status_code=200,
+                content={
+                    "message": result["message"],
+                    "user_id": user_id,
+                    "query": body.query,
+                    "results": result["results"],
+                    "total_results": result.get("total_results", len(result.get("results", []))),
+                    "llm_answer": llm_response,
                     "queried_at": datetime.now().isoformat()
                 }
             )
@@ -468,7 +572,8 @@ async def root():
                 "delete": "/users/{user_id}/documents/{filename}"
             },
             "search": {
-                "query": "/users/{user_id}/query"
+                "query": "/users/{user_id}/query",
+                "query_multilevel": "/users/{user_id}/query/multilevel"
             },
             "analytics": {
                 "stats": "/users/{user_id}/stats",

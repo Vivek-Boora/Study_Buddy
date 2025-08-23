@@ -4,7 +4,7 @@
 
 import os
 from langchain_community.document_loaders import PyPDFLoader, Docx2txtLoader
-from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from unstructured.partition.pdf import partition_pdf
 
 def load_and_chunk(file_path, chunk_size=1000, chunk_overlap=200):
@@ -21,7 +21,7 @@ def load_and_chunk(file_path, chunk_size=1000, chunk_overlap=200):
             print(f"[DEBUG] PyPDFLoader failed: {e}. Trying OCR fallback with unstructured...")
             elements = partition_pdf(file_path, ocr_languages="eng")
             text = "\n".join([el.text for el in elements if hasattr(el, 'text') and el.text])
-            documents = [type('Doc', (), {'page_content': text, 'metadata': {'source': file_path}})]
+            documents = [type('Doc', (), {'page_content': text, 'metadata': {'source': file_path}})()]
     elif ext in [".docx", ".doc"]:
         loader = Docx2txtLoader(file_path)
         documents = loader.load()
@@ -36,4 +36,4 @@ def load_and_chunk(file_path, chunk_size=1000, chunk_overlap=200):
 # PDF ingestion + Chroma indexing
 
 # Only data loading and preprocessing logic should be here.
-from backend.llm_chain import simple_ai_agent
+from llm_chain import simple_ai_agent

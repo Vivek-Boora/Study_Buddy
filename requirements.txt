@@ -1,11 +1,29 @@
-# Core dependencies
-streamlit==1.36.0
-langchain==0.2.5
-langchain-community==0.2.5
-faiss-cpu==1.8.0
-sentence-transformers==2.6.1
-pypdf==4.2.0
+# Study-Buddy RAG Pipeline Dependencies
 
-# Bonus (for improvements)
-cohere==5.3.4          # for re-ranking (optional)
-ragas==0.1.5           # for RAG evaluation (optional)
+# Core dependencies
+streamlit>=1.28.0
+langchain>=0.1.0
+langchain-community>=0.0.10
+langchain-huggingface>=0.0.6
+
+# Vector store
+chromadb>=0.4.0
+
+# LLM integration
+groq>=0.4.0
+
+# Backend API
+fastapi>=0.104.0
+uvicorn>=0.24.0
+
+# Text processing
+pymupdf>=1.23.0
+pytesseract>=0.3.10
+Pillow>=10.0.0
+pyspellchecker>=0.7.2
+
+# Utilities
+rapidfuzz>=3.0.0
+pymongo>=4.5.0
+
+# Note: Install the specific vector store and LLM provider you plan to use
