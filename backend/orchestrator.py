@@ -1,3 +1,5 @@
+
+
 import sys
 import os
 from typing import Dict, Any, List, Union
@@ -5,6 +7,38 @@ from pathlib import Path
 
 # Add agents to path for imports
 sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'agents'))
+
+try:
+    from guardrail_agent import GuardrailAgent
+    from academic_agent import AcademicAgent
+    from personalization_agent import PersonalizationAgent
+    from reranker_agent import RerankerAgent
+except ImportError as e:
+    print(f"Some agents not available: {e}")
+    # Create mock agents for now
+    class MockAgent:
+        def run(self, query, context):
+            return {"answer": "Agent not available", "citations": [], "agent": "mock"}
+    
+    GuardrailAgent = MockAgent
+    AcademicAgent = MockAgent
+    PersonalizationAgent = MockAgent
+    RerankerAgent = MockAgent
+
+# Import ChromaDB manager for RAG functionality
+try:
+    from .chroma_manager import chroma_manager
+except ImportError:
+    try:
+        from chroma_manager import chroma_manager
+    except ImportError:
+        print("ChromaDB manager not available - RAG functionality will be limited")
+        chroma_manager = None
+
+class StudyBuddyOrchestrator:
+    """
+    Enhanced orchestrator that manages routing between agents and coordinates the RAG workflow.
+    Now properly integrates with ChromaDB for document-based queries and automatic agent selection.
 
 from guardrail_agent import GuardrailAgent
 from academic_agent import AcademicAgent
@@ -32,6 +66,13 @@ class StudyBuddyOrchestrator:
     def __init__(self):
         self.guardrail_agent = GuardrailAgent()
         self.academic_agent = AcademicAgent()
+        self.personalization_agent = PersonalizationAgent()
+        self.reranker_agent = RerankerAgent()
+        
+        # Routing patterns for automatic agent selection
+        self.syllabus_patterns = ['syllabus', 'unit', 'module', 'course outcomes', 'co', 'po', 'curriculum']
+        self.document_patterns = ['document', 'pdf', 'upload', 'file', 'content', 'material', 'study', 'learn', 'explain', 'what is', 'how to', 'define', 'describe']
+        self.general_patterns = ['hi', 'hello', 'help', 'joke', 'motivation', 'tips', 'advice']
         self.quiz_agent = QuizAgent()
         self.summarizer_agent = SummarizerAgent()
         self.personalization_agent = PersonalizationAgent()
@@ -50,6 +91,10 @@ class StudyBuddyOrchestrator:
         try:
             from spellchecker import SpellChecker
             self.spell_checker = SpellChecker()
+            print("SpellChecker initialized successfully")
+        except ImportError:
+            print("pyspellchecker not available. Install with: pip install pyspellchecker")
+
             print("✅ SpellChecker initialized successfully")
         except ImportError:
             print("⚠️  pyspellchecker not available. Install with: pip install pyspellchecker")
@@ -58,11 +103,17 @@ class StudyBuddyOrchestrator:
         try:
             import fitz  # PyMuPDF
             self.pdf_processor = fitz
+            print("PyMuPDF initialized successfully")
+
             print("✅ PyMuPDF initialized successfully")
         except ImportError:
             try:
                 import pdfplumber
                 self.pdf_processor = pdfplumber
+                print("pdfplumber initialized successfully")
+            except ImportError:
+                print("PDF processing not available. Install with: pip install PyMuPDF or pip install pdfplumber")
+
                 print("✅ pdfplumber initialized successfully")
             except ImportError:
                 print("⚠️  PDF processing not available. Install with: pip install PyMuPDF or pip install pdfplumber")
@@ -73,6 +124,10 @@ class StudyBuddyOrchestrator:
             from PIL import Image
             self.ocr_processor = pytesseract
             self.image_processor = Image
+            print("OCR tools initialized successfully")
+        except ImportError:
+            print("OCR not available. Install with: pip install pytesseract Pillow")
+
             print("✅ OCR tools initialized successfully")
         except ImportError:
             print("⚠️  OCR not available. Install with: pip install pytesseract Pillow")
@@ -81,6 +136,12 @@ class StudyBuddyOrchestrator:
     
     def process_query(self, user_input: Union[str, Path, bytes], context: Dict[str, Any] = None) -> Dict[str, Any]:
         """
+        Enhanced main entry point for processing user queries with automatic RAG detection.
+        
+        Args:
+            user_input: User's input in text, PDF, or image format
+            context: Optional context dict with mode, unit, topic, username, etc.
+
         Enhanced main entry point for processing user queries.
         
         Args:
@@ -111,6 +172,14 @@ class StudyBuddyOrchestrator:
             guardrail_result = self.guardrail_agent.run(cleaned_query, context)
             
             # Check if guardrail blocked the query
+            if guardrail_result.get("answer") and "refused" in guardrail_result.get("answer", "").lower():
+                return {
+                    "answer": guardrail_result["answer"],
+                    "citations": guardrail_result.get("citations", []),
+                    "agent": guardrail_result.get("agent", "guardrail"),
+                    "routing_trace": "→".join(routing_trace),
+                    "finalized_by": "guardrail",
+
             if guardrail_result.get("answer"):
                 # Guardrail returned a refusal message
                 return {
@@ -123,6 +192,29 @@ class StudyBuddyOrchestrator:
                     "original_query": str(user_input)[:100] + "..." if len(str(user_input)) > 100 else str(user_input)
                 }
             
+            # Step 2: Check if this is a document-related query that needs RAG
+            username = context.get('username') or context.get('user_id')
+            if username and self._is_document_query(cleaned_query):
+                routing_trace.append("rag_detection")
+                
+                # Step 2a: Retrieve relevant content from user's ChromaDB collection
+                rag_context = self._retrieve_rag_context(username, cleaned_query, context)
+                if rag_context.get("has_relevant_content"):
+                    routing_trace.append("rag_retrieval")
+                    context.update(rag_context)
+                    routing_trace.append("document_enhanced")
+                else:
+                    routing_trace.append("no_documents_found")
+            
+            # Step 3: Route to specialized agent with enhanced context
+            specialized_agent, agent_context = self._route_to_agent(cleaned_query, context)
+            routing_trace.append(specialized_agent)
+            
+            # Step 4: Execute specialized agent
+            agent_result = self._execute_agent(specialized_agent, cleaned_query, agent_context)
+            
+            # Step 5: Apply personalization if requested
+
             # Step 2: Route to specialized agent
             specialized_agent, agent_context = self._route_to_agent(cleaned_query, context)
             routing_trace.append(specialized_agent)
@@ -137,11 +229,80 @@ class StudyBuddyOrchestrator:
             else:
                 final_result = agent_result
             
+            # Step 6: Build final response
             # Step 5: Build final response
             return self._build_final_response(final_result, routing_trace, context, query_type, user_input)
             
         except Exception as e:
             return self._handle_orchestrator_error(str(e), routing_trace, query_type if 'query_type' in locals() else 'unknown')
+    
+    def _is_document_query(self, query: str) -> bool:
+        """Determine if a query is likely about uploaded documents."""
+        query_lower = query.lower()
+        
+        # Check for document-related patterns
+        if any(pattern in query_lower for pattern in self.document_patterns):
+            return True
+        
+        # Check for question words that suggest document content
+        question_words = ['what', 'how', 'why', 'when', 'where', 'which', 'who']
+        if any(word in query_lower for word in question_words):
+            return True
+        
+        # Check for academic/specific content patterns
+        if any(pattern in query_lower for pattern in self.syllabus_patterns):
+            return True
+        
+        return False
+    
+    def _retrieve_rag_context(self, username: str, query: str, context: Dict[str, Any]) -> Dict[str, Any]:
+        """Retrieve relevant content from user's ChromaDB collection for RAG enhancement."""
+        if not chroma_manager:
+            return {"has_relevant_content": False, "message": "ChromaDB not available"}
+        
+        try:
+            # Query the user's collection
+            rag_result = chroma_manager.query_user_collection(username, query, top_k=5)
+            
+            if not rag_result.get("success"):
+                return {"has_relevant_content": False, "message": f"RAG query failed: {rag_result.get('message', 'Unknown error')}"}
+            
+            results = rag_result.get("results", [])
+            if not results:
+                return {"has_relevant_content": False, "message": "No relevant documents found"}
+            
+            # Extract and format relevant content
+            relevant_chunks = []
+            for result in results:
+                chunk = {
+                    "content": result.get("content", ""),
+                    "metadata": result.get("metadata", {}),
+                    "similarity_score": result.get("similarity_score", 0),
+                    "source_file": result.get("source_file", "Unknown")
+                }
+                relevant_chunks.append(chunk)
+            
+            # Build enhanced context
+            enhanced_context = {
+                "has_relevant_content": True,
+                "rag_chunks": relevant_chunks,
+                "rag_sources": [chunk["source_file"] for chunk in relevant_chunks],
+                "rag_total_chunks": len(relevant_chunks),
+                "rag_query": query,
+                "rag_enhanced": True
+            }
+            
+            # Add top chunks to context for agent processing
+            if relevant_chunks:
+                top_chunks = relevant_chunks[:3]  # Top 3 most relevant chunks
+                enhanced_context["top_chunks"] = top_chunks
+                enhanced_context["primary_source"] = top_chunks[0]["source_file"]
+            
+            return enhanced_context
+            
+        except Exception as e:
+            print(f"RAG context retrieval error: {e}")
+            return {"has_relevant_content": False, "message": f"RAG error: {str(e)}"}
     
     def _process_input(self, user_input: Union[str, Path, bytes]) -> tuple:
         """
@@ -153,6 +314,8 @@ class StudyBuddyOrchestrator:
         try:
             # Handle string input (direct text)
             if isinstance(user_input, str):
+                print(f"Processing text input: {user_input[:50]}...")
+
                 print(f"📝 Processing text input: {user_input[:50]}...")
                 cleaned_text = self._preprocess_query(user_input)
                 return "text", cleaned_text
@@ -163,12 +326,20 @@ class StudyBuddyOrchestrator:
                 file_extension = user_input.suffix.lower()
                 
                 if file_extension == '.pdf':
+                    print(f"Processing PDF file: {file_path}")
+
                     print(f"📄 Processing PDF file: {file_path}")
                     extracted_text = self._extract_text_from_pdf(file_path)
                     if extracted_text:
                         cleaned_text = self._preprocess_query(extracted_text)
                         return "pdf", cleaned_text
                     else:
+                        print("Failed to extract text from PDF")
+                        return "pdf", ""
+                
+                elif file_extension in ['.jpg', '.jpeg', '.png', '.bmp', '.tiff']:
+                    print(f"Processing image file: {file_path}")
+
                         print("❌ Failed to extract text from PDF")
                         return "pdf", ""
                 
@@ -179,6 +350,11 @@ class StudyBuddyOrchestrator:
                         cleaned_text = self._preprocess_query(extracted_text)
                         return "image", cleaned_text
                     else:
+                        print("Failed to extract text from image")
+                        return "image", ""
+                
+                else:
+                    print(f"Unsupported file type: {file_extension}")
                         print("❌ Failed to extract text from image")
                         return "image", ""
                 
@@ -198,6 +374,12 @@ class StudyBuddyOrchestrator:
                     else:
                         return "pdf_bytes", ""
                 except Exception as e:
+                    print(f"❌ Failed to process bytes as PDF: {e}")
+                    return "pdf_bytes", ""
+            
+            else:
+                print(f"Unsupported input type: {type(user_input)}")
+
                     print(f"❌ Failed to process raw file content: {e}")
                     return "pdf_bytes", ""
             
@@ -210,6 +392,130 @@ class StudyBuddyOrchestrator:
             return "error", ""
     
     def _preprocess_query(self, query: str) -> str:
+        """Preprocess and clean the query text."""
+        if not query or not isinstance(query, str):
+            return ""
+        
+        # Basic cleaning
+        cleaned = query.strip()
+        
+        # Spell checking if available
+        if self.spell_checker:
+            try:
+                words = cleaned.split()
+                corrected_words = []
+                for word in words:
+                    # Only correct if it's likely a misspelling
+                    if word.lower() not in self.spell_checker:
+                        correction = self.spell_checker.correction(word)
+                        if correction:
+                            corrected_words.append(correction)
+                        else:
+                            corrected_words.append(word)
+                    else:
+                        corrected_words.append(word)
+                cleaned = " ".join(corrected_words)
+            except Exception as e:
+                print(f"Spell check failed: {e}")
+        
+        # Normalize casing for better processing
+        cleaned = cleaned.lower()
+        
+        return cleaned
+    
+    def _extract_text_from_pdf(self, file_path: str) -> str:
+        """Extract text from PDF file."""
+        try:
+            if self.pdf_processor:
+                if hasattr(self.pdf_processor, 'open'):  # PyMuPDF
+                    doc = self.pdf_processor.open(file_path)
+                    text = ""
+                    for page in doc:
+                        text += page.get_text()
+                    doc.close()
+                    return text
+                elif hasattr(self.pdf_processor, 'open'):  # pdfplumber
+                    with self.pdf_processor.open(file_path) as pdf:
+                        text = ""
+                        for page in pdf.pages:
+                            text += page.extract_text() or ""
+                        return text
+            return ""
+        except Exception as e:
+            print(f"❌ PDF text extraction failed: {e}")
+            return ""
+    
+    def _extract_text_from_image(self, file_path: str) -> str:
+        """Extract text from image using OCR."""
+        try:
+            if self.ocr_processor and self.image_processor:
+                image = self.image_processor.open(file_path)
+                text = self.ocr_processor.image_to_string(image)
+                image.close()
+                return text
+            return ""
+        except Exception as e:
+            print(f"❌ OCR text extraction failed: {e}")
+            return ""
+    
+    def _extract_text_from_bytes(self, file_bytes: bytes) -> str:
+        """Extract text from PDF bytes."""
+        try:
+            if self.pdf_processor and hasattr(self.pdf_processor, 'open'):
+                # Create temporary file and process
+                import tempfile
+                with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as tmp_file:
+                    tmp_file.write(file_bytes)
+                    tmp_file_path = tmp_file.name
+                
+                text = self._extract_text_from_pdf(tmp_file_path)
+                
+                # Clean up
+                try:
+                    os.unlink(tmp_file_path)
+                except:
+                    pass
+                
+                return text
+            return ""
+        except Exception as e:
+            print(f"❌ Bytes to text extraction failed: {e}")
+            return ""
+    
+    def _route_to_agent(self, query: str, context: Dict[str, Any]) -> tuple:
+        """Enhanced routing that automatically selects the best agent based on query content and context."""
+        query_lower = query.lower()
+        
+        # Check for RAG-enhanced queries first
+        if context.get("rag_enhanced") and context.get("has_relevant_content"):
+            # If we have relevant document content, route to academic agent for detailed answers
+            return "academic", self._build_document_context(context)
+        
+        # Check for specific patterns
+        if any(pattern in query_lower for pattern in self.syllabus_patterns):
+            return "academic", self._build_syllabus_context(context)
+        elif "quiz" in query_lower or "question" in query_lower or "test" in query_lower:
+            return "quiz", self._build_quiz_context(context)
+        elif "summarize" in query_lower or "summary" in query_lower:
+            return "summarizer", self._build_summary_context(context)
+        elif any(pattern in query_lower for pattern in self.general_patterns):
+            return "general", self._build_general_context(context)
+        else:
+            # Default to academic agent for general queries
+            return "academic", context
+    
+    def _build_document_context(self, context: Dict[str, Any]) -> Dict[str, Any]:
+        """Build enhanced context for document-based queries."""
+        doc_context = context.copy()
+        
+        # Add RAG-specific context
+        if context.get("rag_chunks"):
+            doc_context["source_collection"] = "user_documents"
+            doc_context["retrieved_chunks"] = context["rag_chunks"]
+            doc_context["document_sources"] = context.get("rag_sources", [])
+            doc_context["has_document_context"] = True
+        
+        return doc_context
         """
         Preprocess text query to normalize casing and correct typos.
         
@@ -423,6 +729,7 @@ class StudyBuddyOrchestrator:
         syllabus_context['source_collection'] = 'syllabus_collection'
         return syllabus_context
     
+
     def _build_notes_context(self, context: Dict[str, Any]) -> Dict[str, Any]:
         """Build context for AcademicAgent with notes collection."""
         notes_context = context.copy()
@@ -442,6 +749,29 @@ class StudyBuddyOrchestrator:
         
         return summary_context
     
+    def _build_general_context(self, context: Dict[str, Any]) -> Dict[str, Any]:
+        """Build context for general queries."""
+        general_context = context.copy()
+        general_context['query_type'] = 'general'
+        return general_context
+    
+    def _execute_agent(self, agent_name: str, query: str, context: Dict[str, Any]) -> Dict[str, Any]:
+        """Execute the specified agent with enhanced context."""
+        try:
+            if agent_name == "quiz":
+                # For now, route quiz requests to academic agent
+                return self.academic_agent.run(query, context)
+            elif agent_name == "academic":
+                return self.academic_agent.run(query, context)
+            elif agent_name == "summarizer":
+                # For now, route summarizer requests to academic agent
+                return self.academic_agent.run(query, context)
+            elif agent_name == "general":
+                # Route general queries to academic agent with simple mode
+                general_context = context.copy()
+                general_context["mode"] = "simple"
+                return self.academic_agent.run(query, general_context)
+
     def _execute_agent(self, agent_name: str, query: str, context: Dict[str, Any]) -> Dict[str, Any]:
         """Execute the specified agent."""
         try:
@@ -459,7 +789,10 @@ class StudyBuddyOrchestrator:
     def _should_apply_personalization(self, context: Dict[str, Any]) -> bool:
         """Check if personalization should be applied."""
         mode = context.get('mode', '').lower()
+        return mode in ['easy', 'medium', 'exam']
+
         return mode in ['easy', 'easy', 'exam']
+ 
     
     def _apply_personalization(self, agent_result: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
         """Apply personalization to the agent result."""
@@ -504,6 +837,31 @@ class StudyBuddyOrchestrator:
                     'medium_level': {
                         'title': 'Medium Level (Simplified)',
                         'description': 'Intermediate concepts explained simply',
+                        'content': 'This level provides a bridge between basic and advanced concepts.'
+                    },
+                    'advanced_level': {
+                        'title': 'Advanced Level (Overview)',
+                        'description': 'Advanced concepts for future reference',
+                        'content': 'Advanced topics are covered in more detail in specialized courses.'
+                    }
+                }
+            elif mode == 'exam':
+                # For exam mode, emphasize all levels equally
+                personalized_answer = original_answer
+            else:
+                # Default to original response
+                personalized_answer = original_answer
+            
+            return {
+                **agent_result,
+                'answer': personalized_answer,
+                'personalized': True,
+                'mode': mode
+            }
+            
+        except Exception as e:
+            print(f"Three-level personalization error: {e}")
+
                         'points': [f"Simplified: {point}" for point in original_answer.get('medium_level', {}).get('points', [])]
                     },
                     'advanced_level': {
@@ -545,6 +903,49 @@ class StudyBuddyOrchestrator:
     
     def _build_final_response(self, final_result: Dict[str, Any], routing_trace: List[str], 
                             context: Dict[str, Any], input_type: str, original_input: Any) -> Dict[str, Any]:
+        """Build the final response with all metadata including RAG information."""
+        response = {
+            "answer": final_result.get("answer", "No answer generated"),
+            "citations": final_result.get("citations", []),
+            "agent": final_result.get("agent", "unknown"),
+            "routing_trace": "→".join(routing_trace),
+            "input_type": input_type,
+            "original_query": str(original_input)[:100] + "..." if len(str(original_input)) > 100 else str(original_input),
+            "context_used": context,
+            "timestamp": str(Path().cwd() / "timestamp.txt")  # Placeholder for actual timestamp
+        }
+        
+        # Add RAG information if used
+        if context.get("rag_enhanced"):
+            response["rag_used"] = True
+            response["rag_sources"] = context.get("rag_sources", [])
+            response["rag_chunks_retrieved"] = context.get("rag_total_chunks", 0)
+            response["primary_source"] = context.get("primary_source", "Unknown")
+        else:
+            response["rag_used"] = False
+        
+        # Add personalization info if applied
+        if final_result.get("personalized"):
+            response["personalized"] = True
+            response["personalization_mode"] = context.get('mode', 'unknown')
+            response["finalized_by"] = "personalization"
+        else:
+            response["finalized_by"] = None
+        
+        return response
+    
+    def _handle_empty_query(self) -> Dict[str, Any]:
+        """Handle empty or invalid queries."""
+        return {
+            "answer": "Please provide a valid question or input to process.",
+            "citations": [],
+            "agent": "orchestrator",
+            "routing_trace": "empty_query",
+            "finalized_by": "orchestrator",
+            "input_type": "empty",
+            "original_query": ""
+        }
+
         """Build the final response with all metadata."""
         response = {
             "answer": final_result.get("answer"),
@@ -624,6 +1025,7 @@ class StudyBuddyOrchestrator:
         return {
             "guardrail": "ready",
             "academic": "ready", 
+
             "quiz": "ready",
             "summarizer": "ready",
             "personalization": "ready",
@@ -633,6 +1035,10 @@ class StudyBuddyOrchestrator:
     def get_routing_info(self) -> Dict[str, List[str]]:
         """Get information about routing patterns."""
         return {
+            "syllabus_patterns": self.syllabus_patterns,
+            "document_patterns": self.document_patterns,
+            "general_patterns": self.general_patterns
+
             "quiz_patterns": self.quiz_patterns,
             "syllabus_patterns": self.syllabus_patterns,
             "summary_patterns": self.summary_patterns
@@ -645,11 +1051,27 @@ class StudyBuddyOrchestrator:
             "pdf_processor": self.pdf_processor is not None,
             "ocr_processor": self.ocr_processor is not None
         }
+    
+    def get_rag_status(self) -> Dict[str, bool]:
+        """Get status of RAG functionality."""
+        return {
+            "chroma_manager_available": chroma_manager is not None,
+            "rag_functionality": chroma_manager is not None
+        }
 
 
 # Convenience function for easy access
 def process_study_query(user_input: Union[str, Path, bytes], context: Dict[str, Any] = None) -> Dict[str, Any]:
     """
+    Enhanced convenience function to process a study query with automatic RAG detection.
+    
+    Args:
+        user_input: User's input in text, PDF, or image format
+        context: Optional context dict with username/user_id for RAG functionality
+        
+    Returns:
+        Processed response from the orchestrator with RAG enhancement if applicable
+
     Enhanced convenience function to process a study query.
     
     Args:
