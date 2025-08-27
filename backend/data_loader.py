@@ -36,4 +36,4 @@ def load_and_chunk(file_path, chunk_size=1000, chunk_overlap=200):
 # PDF ingestion + Chroma indexing
 
 # Only data loading and preprocessing logic should be here.
-from llm_chain import simple_ai_agent
+from backend.llm_chain import simple_ai_agent
