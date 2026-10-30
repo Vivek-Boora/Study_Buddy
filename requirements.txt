@@ -1,29 +1,31 @@
-# Study-Buddy RAG Pipeline Dependencies
+# Study Buddy — LangChain + LangGraph multi-agent study assistant
+# Python 3.10+   |   pip install -r requirements.txt
 
-# Core dependencies
-streamlit>=1.28.0
-langchain>=0.1.0
-langchain-community>=0.0.10
-langchain-huggingface>=0.0.6
+# LangChain / LangGraph
+langchain>=0.3,<0.4
+langchain-core>=0.3,<0.4
+langchain-community>=0.3,<0.4
+langchain-text-splitters>=0.3,<0.4
+langchain-groq>=0.3,<0.4
+langchain-huggingface>=0.3,<0.4
+langchain-chroma>=0.2.4,<0.3
+langgraph>=0.6,<0.7
+langgraph-checkpoint-sqlite>=2.0,<3
 
-# Vector store
-chromadb>=0.4.0
+# Vector store + embeddings
+chromadb>=1.0,<1.1
+sentence-transformers>=3.0
 
-# LLM integration
-groq>=0.4.0
+# Document loaders
+pypdf>=4.0
+docx2txt>=0.8
 
-# Backend API
-fastapi>=0.104.0
-uvicorn>=0.24.0
+# Backend (the React frontend lives in frontend/, installed with npm)
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9
+python-dotenv>=1.0
 
-# Text processing
-pymupdf>=1.23.0
-pytesseract>=0.3.10
-Pillow>=10.0.0
-pyspellchecker>=0.7.2
-
-# Utilities
-rapidfuzz>=3.0.0
-pymongo>=4.5.0
-
-# Note: Install the specific vector store and LLM provider you plan to use
+# Optional: MongoDB chat history (falls back to SQLite when unreachable)
+pymongo>=4.6
+dnspython>=2.4
