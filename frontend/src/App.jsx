@@ -1,13 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Menu, PanelRight } from "lucide-react";
 import { api, getUserId } from "./api.js";
-import { PENDING_PATH } from "./constants.js";
 import Sidebar from "./components/Sidebar.jsx";
 import Message from "./components/Message.jsx";
 import Composer from "./components/Composer.jsx";
 import Margin from "./components/Margin.jsx";
 
 const USER = getUserId();
+const LAST_CHAT_KEY = "study-buddy-last-chat";
+
+function remember(key, value) {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    /* storage unavailable: the app still works, it just won't reopen the chat */
+  }
+}
+
+function recall(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
 
 function starters(docs) {
   if (!docs.length) {
@@ -36,7 +53,7 @@ export default function App() {
   const [useNotes, setUseNotes] = useState(true);
   const [selectedSources, setSelectedSources] = useState([]);
   const [busy, setBusy] = useState(false);
-  const [pendingStep, setPendingStep] = useState(null);
+  const [live, setLive] = useState(null); // real LangGraph progress while an answer streams in
   const [selectedIdx, setSelectedIdx] = useState(null);
   const [hoverCite, setHoverCite] = useState(null);
   const [uploading, setUploading] = useState(null);
@@ -71,21 +88,20 @@ export default function App() {
 
   useEffect(() => { refresh(); }, [refresh]);
 
+  // Reopen the chat that was open before the page was refreshed.
+  useEffect(() => {
+    const last = recall(LAST_CHAT_KEY);
+    if (last && !conversationId && conversations.some((c) => c.conversation_id === last)) {
+      openConversation(last);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversations]);
+
+  useEffect(() => { remember(LAST_CHAT_KEY, conversationId); }, [conversationId]);
+
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
   }, [messages, busy]);
-
-  // Walk the likely LangGraph path while waiting, so the margin shows progress.
-  useEffect(() => {
-    if (!busy) { setPendingStep(null); return; }
-    let i = 0;
-    setPendingStep(PENDING_PATH[0]);
-    const t = setInterval(() => {
-      i = Math.min(i + 1, PENDING_PATH.length - 1);
-      setPendingStep(PENDING_PATH[i]);
-    }, 650);
-    return () => clearInterval(t);
-  }, [busy]);
 
   const lastBotIdx = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) if (messages[i].role === "assistant") return i;
@@ -111,13 +127,23 @@ export default function App() {
     setSelectedIdx(null);
     setMessages((m) => [...m, { role: "user", content: question }]);
     setBusy(true);
+    setLive({ running: null, done: [], ms: {} });
     try {
-      const r = await api.chat(USER, {
+      const r = await api.chatStream(USER, {
         message: question,
         conversation_id: conversationId,
         mode,
         use_documents: useNotes,
         sources: selectedSources.length ? selectedSources : null,
+      }, (ev) => {
+        setLive((s) => {
+          if (!s) return s;
+          if (ev.type === "start") return { ...s, running: ev.node };
+          if (ev.type === "done") {
+            return { running: s.running === ev.node ? null : s.running, done: [...s.done, ev.node], ms: { ...s.ms, [ev.node]: ev.ms } };
+          }
+          return s;
+        });
       });
       setConversationId(r.conversation_id);
       const meta = {
@@ -130,6 +156,7 @@ export default function App() {
       setMessages((m) => [...m, { role: "assistant", content: e.message, meta: {}, error: true }]);
     } finally {
       setBusy(false);
+      setLive(null);
     }
   };
 
@@ -241,7 +268,7 @@ export default function App() {
       </main>
 
       <Margin
-        msg={busy ? null : focusMsg} pendingStep={pendingStep}
+        msg={busy ? null : focusMsg} live={live}
         hoverCite={hoverCite} setHoverCite={setHoverCite}
         open={marginOpen} onClose={() => setMarginOpen(false)}
       />

@@ -138,3 +138,7 @@ Thumbs.db
 /frontend/dist/
 /data/*.sqlite-shm
 /data/*.sqlite-wal
+/chroma_db_backup*/
+
+# Department templates (copies of other projects' report/deck, used locally by docs/make_*.py)
+/docs/template/

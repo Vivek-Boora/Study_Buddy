@@ -57,11 +57,14 @@ export default function Sidebar({
                 <button className="doc__main" onClick={() => onToggleSource(d.filename)} aria-pressed={on}>
                   <FileText size={16} />
                   <span className="doc__name" title={d.filename}>{d.filename}</span>
-                  <span className="doc__meta">{d.chunks}</span>
+                  {d.shared ? <span className="badge badge--dark" title="Shared with everyone; read-only">Library</span>
+                    : <span className="doc__meta">{d.chunks}</span>}
                 </button>
-                <button className="icon-btn doc__del" onClick={() => onDeleteDoc(d.filename)} aria-label={`Remove ${d.filename}`}>
-                  <Trash2 size={14} />
-                </button>
+                {!d.shared && (
+                  <button className="icon-btn doc__del" onClick={() => onDeleteDoc(d.filename)} aria-label={`Remove ${d.filename}`}>
+                    <Trash2 size={14} />
+                  </button>
+                )}
               </li>
             );
           })}

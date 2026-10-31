@@ -47,4 +47,42 @@ export const api = {
   messages: (id, cid) => call("GET", `${u(id)}/conversations/${cid}`).then((d) => d.messages || []),
   deleteConversation: (id, cid) => call("DELETE", `${u(id)}/conversations/${cid}`),
   chat: (id, payload) => call("POST", `${u(id)}/chat`, payload),
+
+  // Streams newline-delimited JSON: {type:"start"|"done", node} per LangGraph node, then {type:"result"}.
+  async chatStream(id, payload, onEvent) {
+    let res;
+    try {
+      res = await fetch(`${BASE}${u(id)}/chat/stream`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+    } catch {
+      throw new Error("Can't reach the backend. Start it with: python start_services.py");
+    }
+    if (!res.ok || !res.body) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.detail || `Request failed (${res.status})`);
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let result = null;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const event = JSON.parse(line);
+        if (event.type === "error") throw new Error(event.detail);
+        if (event.type === "result") result = event;
+        else onEvent(event);
+      }
+    }
+    if (!result) throw new Error("The answer stream ended early. Please try again.");
+    return result;
+  },
 };

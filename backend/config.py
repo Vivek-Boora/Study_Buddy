@@ -20,7 +20,14 @@ UPLOAD_DIR = DATA_DIR / "uploads"
 MEMORY_DB = DATA_DIR / "graph_memory.sqlite"      # LangGraph checkpointer
 CONVERSATION_DB = DATA_DIR / "conversations.sqlite"  # used when MongoDB is unavailable
 
-MONGO_URI = (os.getenv("MONGO_URI") or "").strip()
+# Shared, read-only collection every student's search also covers (e.g. the department syllabus).
+LIBRARY_COLLECTION = os.getenv("LIBRARY_COLLECTION", "library")
+
+# Browser origins allowed to call the API directly (the Vite dev server proxies, so it needs none).
+CORS_ORIGINS = [o.strip() for o in os.getenv(
+    "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if o.strip()]
+
+MONGO_URI =(os.getenv("MONGO_URI") or "").strip()
 MONGO_DB = os.getenv("MONGO_DB", "study_buddy")
 
 CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "1000"))

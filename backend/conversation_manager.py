@@ -21,6 +21,10 @@ def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
+def new_conversation_id() -> str:
+    return uuid.uuid4().hex[:12]
+
+
 def _title_from(text: str) -> str:
     text = " ".join(text.split())
     return text[:48] + ("…" if len(text) > 48 else "")
@@ -45,9 +49,10 @@ class SQLiteConversationStore:
                 CREATE INDEX IF NOT EXISTS ix_msg_conv ON messages(conversation_id, id);
             """)
 
-    def create_conversation(self, user_id: str, title: Optional[str] = None) -> Dict[str, Any]:
-        conv = {"conversation_id": uuid.uuid4().hex[:12], "user_id": user_id, "title": title or "New chat",
-                "created_at": _now(), "updated_at": _now(), "message_count": 0}
+    def create_conversation(self, user_id: str, title: Optional[str] = None,
+                            conversation_id: Optional[str] = None) -> Dict[str, Any]:
+        conv = {"conversation_id": conversation_id or new_conversation_id(), "user_id": user_id,
+                "title": title or "New chat", "created_at": _now(), "updated_at": _now(), "message_count": 0}
         with self.lock:
             self.conn.execute("INSERT INTO conversations VALUES (:conversation_id,:user_id,:title,"
                               ":created_at,:updated_at,:message_count)", conv)
@@ -108,9 +113,10 @@ class MongoConversationStore:
         self.db.conversations.create_index("conversation_id", unique=True)
         self.db.messages.create_index([("conversation_id", ASCENDING), ("timestamp", ASCENDING)])
 
-    def create_conversation(self, user_id: str, title: Optional[str] = None) -> Dict[str, Any]:
-        conv = {"conversation_id": uuid.uuid4().hex[:12], "user_id": user_id, "title": title or "New chat",
-                "created_at": _now(), "updated_at": _now(), "message_count": 0}
+    def create_conversation(self, user_id: str, title: Optional[str] = None,
+                            conversation_id: Optional[str] = None) -> Dict[str, Any]:
+        conv = {"conversation_id": conversation_id or new_conversation_id(), "user_id": user_id,
+                "title": title or "New chat", "created_at": _now(), "updated_at": _now(), "message_count": 0}
         self.db.conversations.insert_one(dict(conv))
         return conv
 

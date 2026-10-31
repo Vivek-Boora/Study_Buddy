@@ -30,7 +30,7 @@ Conversation memory is kept per (student, chat) thread by a SQLite checkpointer.
 import re
 import sqlite3
 import time
-from typing import Annotated, Any, Dict, List, Literal, Optional, TypedDict
+from typing import Annotated, Any, Dict, Iterator, List, Literal, Optional, TypedDict
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -200,14 +200,38 @@ memory = SqliteSaver(_conn)
 study_graph = build_graph(memory)
 
 
+def _inputs(user_id, question, conversation_id, mode, use_documents, sources):
+    config = {"configurable": {"thread_id": f"{user_id}:{conversation_id}"}}
+    state = {"user_id": user_id, "question": question, "mode": mode,
+             "use_documents": use_documents, "sources": sources}
+    return state, config
+
+
 def run_study_graph(user_id: str, question: str, conversation_id: str, mode: str = "standard",
                     use_documents: bool = True, sources: Optional[List[str]] = None) -> Dict[str, Any]:
-    config = {"configurable": {"thread_id": f"{user_id}:{conversation_id}"}}
-    final = study_graph.invoke(
-        {"user_id": user_id, "question": question, "mode": mode,
-         "use_documents": use_documents, "sources": sources},
-        config,
-    )
+    state, config = _inputs(user_id, question, conversation_id, mode, use_documents, sources)
+    return _result(study_graph.invoke(state, config), mode)
+
+
+def stream_study_graph(user_id: str, question: str, conversation_id: str, mode: str = "standard",
+                       use_documents: bool = True, sources: Optional[List[str]] = None) -> Iterator[Dict[str, Any]]:
+    """Yields {"type": "start"|"done", "node", ...} as each LangGraph node actually runs, then the result."""
+    state, config = _inputs(user_id, question, conversation_id, mode, use_documents, sources)
+    started: Dict[str, float] = {}
+    for event in study_graph.stream(state, config, stream_mode="debug"):
+        kind, payload = event.get("type"), event.get("payload", {})
+        if kind == "task":
+            started[payload["name"]] = time.time()
+            yield {"type": "start", "node": payload["name"]}
+        elif kind == "task_result":
+            if payload.get("error"):
+                raise RuntimeError(payload["error"])
+            t0 = started.get(payload["name"], time.time())
+            yield {"type": "done", "node": payload["name"], "ms": int((time.time() - t0) * 1000)}
+    yield {"type": "result", **_result(study_graph.get_state(config).values, mode)}
+
+
+def _result(final: Dict[str, Any], mode: str) -> Dict[str, Any]:
     return {
         "answer": final.get("answer", ""),
         "citations": final.get("citations", []),

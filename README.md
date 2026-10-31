@@ -71,6 +71,16 @@ The dashboard (`frontend/`) has three columns:
 
 Each browser gets an anonymous id stored in `localStorage`, so notes and chats persist without a login.
 
+## Shared Library
+
+Documents in the `library` Chroma collection are searched for every student alongside their own notes,
+and appear in the sidebar with a **Library** badge (read-only). It currently holds the
+*UG Syllabus 2022-25* (56 pages, 130 chunks). To add or re-index a document, stop the backend and run:
+
+```bash
+python scripts/add_to_library.py "path/to/file.pdf"
+```
+
 ## Tests
 
 ```bash

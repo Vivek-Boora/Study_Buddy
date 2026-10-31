@@ -23,7 +23,7 @@ from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from backend.config import (CHROMA_DIR, CHUNK_OVERLAP, CHUNK_SIZE, EMBEDDING_MODEL,
-                            TOP_K, UPLOAD_DIR)
+                            LIBRARY_COLLECTION, TOP_K, UPLOAD_DIR)
 
 SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md"}
 
@@ -143,14 +143,76 @@ class ChromaManager:
             "collection_name": collection_name_for(user_id),
         }
 
+    def _library_store(self) -> Optional[Chroma]:
+        try:
+            self.client.get_collection(LIBRARY_COLLECTION)
+        except Exception:
+            return None
+        if LIBRARY_COLLECTION not in self._stores:
+            self._stores[LIBRARY_COLLECTION] = Chroma(
+                client=self.client, collection_name=LIBRARY_COLLECTION, embedding_function=self.embeddings)
+        return self._stores[LIBRARY_COLLECTION]
+
+    @staticmethod
+    def _where(sources: Optional[List[str]]):
+        if not sources:
+            return None
+        return {"source_file": sources[0]} if len(sources) == 1 else {"source_file": {"$in": sources}}
+
+    def add_library_document(self, file_path: str, filename: str) -> Dict[str, Any]:
+        """Index a file into the shared, read-only Library (replaces an existing copy with that name)."""
+        src = Path(file_path)
+        pages = [p for p in self._load(src) if p.page_content and p.page_content.strip()]
+        if not pages:
+            return {"success": False, "error": "No extractable text found."}
+        col = self.client.get_or_create_collection(
+            LIBRARY_COLLECTION, metadata={"hnsw:space": "cosine", "type": "shared_library"})
+        existing = col.get(where={"source_file": filename}, include=[])["ids"]
+        if existing:
+            col.delete(ids=existing)
+
+        lib_dir = UPLOAD_DIR / LIBRARY_COLLECTION
+        lib_dir.mkdir(parents=True, exist_ok=True)
+        if src.resolve() != (lib_dir / filename).resolve():
+            shutil.copyfile(src, lib_dir / filename)
+
+        chunks = self.splitter.split_documents(pages)
+        doc_id = hashlib.sha1(f"library:{filename}".encode()).hexdigest()[:16]
+        uploaded_at = datetime.now().isoformat(timespec="seconds")
+        for i, chunk in enumerate(chunks):
+            page = chunk.metadata.get("page")
+            chunk.metadata = {"document_id": doc_id, "source_file": filename, "chunk_index": i,
+                              "page": int(page) + 1 if isinstance(page, int) else 0,
+                              "uploaded_at": uploaded_at, "shared": True}
+        store = self._library_store()
+        ids = [f"lib-{doc_id}-{i}" for i in range(len(chunks))]
+        for start in range(0, len(chunks), 256):
+            store.add_documents(chunks[start:start + 256], ids=ids[start:start + 256])
+        return {"success": True, "filename": filename, "pages": len(pages), "chunks_added": len(chunks),
+                "replaced_chunks": len(existing)}
+
     def query_user_collection(self, user_id: str, query: str, top_k: int = TOP_K,
                               sources: Optional[List[str]] = None) -> Dict[str, Any]:
-        if self._raw_collection(user_id) is None or self._raw_collection(user_id).count() == 0:
+        """Search the student's own notes and the shared Library together, best matches first."""
+        stores = []
+        own = self._raw_collection(user_id)
+        if own is not None and own.count():
+            stores.append((self._store(user_id), False))
+        library = self._library_store()
+        if library is not None:
+            stores.append((library, True))
+        if not stores:
             return {"success": True, "results": [], "message": "No documents uploaded yet."}
-        where = None
-        if sources:
-            where = {"source_file": sources[0]} if len(sources) == 1 else {"source_file": {"$in": sources}}
-        hits = self._store(user_id).similarity_search_with_relevance_scores(query, k=top_k, filter=where)
+
+        hits = []
+        for store, shared in stores:
+            try:
+                found = store.similarity_search_with_relevance_scores(query, k=top_k, filter=self._where(sources))
+            except Exception:
+                found = []  # e.g. the filter names only files that live in the other collection
+            hits.extend((doc, score, shared) for doc, score in found)
+        hits.sort(key=lambda h: h[1], reverse=True)
+
         results = [
             {
                 "content": doc.page_content,
@@ -158,28 +220,42 @@ class ChromaManager:
                 "page": doc.metadata.get("page", 0),
                 "chunk_index": doc.metadata.get("chunk_index", 0),
                 "similarity_score": round(float(score), 4),
+                "shared": shared,
                 "metadata": doc.metadata,
             }
-            for doc, score in hits
+            for doc, score, shared in hits[:top_k]
         ]
         return {"success": True, "results": results, "message": f"Found {len(results)} chunks."}
 
     def has_documents(self, user_id: str) -> bool:
         col = self._raw_collection(user_id)
-        return bool(col and col.count())
+        return bool(col and col.count()) or bool(self._library_collection_count())
 
-    def get_user_documents(self, user_id: str) -> Dict[str, Any]:
-        col = self._raw_collection(user_id)
+    def _library_collection_count(self) -> int:
+        try:
+            return self.client.get_collection(LIBRARY_COLLECTION).count()
+        except Exception:
+            return 0
+
+    @staticmethod
+    def _summarize(col, shared: bool) -> List[Dict[str, Any]]:
         docs: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
         if col is not None and col.count():
-            metas = col.get(include=["metadatas"])["metadatas"]
-            for m in metas:
+            for m in col.get(include=["metadatas"])["metadatas"]:
                 name = m.get("source_file", "unknown")
-                d = docs.setdefault(name, {"filename": name, "chunks": 0, "pages": 0,
+                d = docs.setdefault(name, {"filename": name, "chunks": 0, "pages": 0, "shared": shared,
                                            "uploaded_at": m.get("uploaded_at", "")})
                 d["chunks"] += 1
                 d["pages"] = max(d["pages"], int(m.get("page", 0) or 0))
-        documents = sorted(docs.values(), key=lambda d: d["uploaded_at"], reverse=True)
+        return sorted(docs.values(), key=lambda d: d["uploaded_at"], reverse=True)
+
+    def get_user_documents(self, user_id: str) -> Dict[str, Any]:
+        """The student's own documents first, then the shared Library (read-only)."""
+        try:
+            library = self.client.get_collection(LIBRARY_COLLECTION)
+        except Exception:
+            library = None
+        documents = self._summarize(self._raw_collection(user_id), False) + self._summarize(library, True)
         return {"success": True, "documents": documents, "total_documents": len(documents),
                 "total_chunks": sum(d["chunks"] for d in documents)}
 

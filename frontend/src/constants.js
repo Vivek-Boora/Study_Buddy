@@ -18,9 +18,6 @@ export const PIPELINE = [
   { id: "finalize", label: "Finalize", detail: "Save to chat memory" },
 ];
 
-// Likely path while waiting for a response (actual trace replaces it on arrival).
-export const PENDING_PATH = ["preprocess", "guardrail", "retrieve", "rerank", "generate_rag"];
-
 export const ROUTE_LABEL = {
   documents: "From your notes",
   general: "General knowledge",
