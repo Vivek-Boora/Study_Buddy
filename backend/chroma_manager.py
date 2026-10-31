@@ -227,6 +227,29 @@ class ChromaManager:
         ]
         return {"success": True, "results": results, "message": f"Found {len(results)} chunks."}
 
+    def sample_chunks(self, user_id: str, n: int = 30, sources: Optional[List[str]] = None) -> List[Dict[str, Any]]:
+        """Evenly spaced chunks across the student's own notes (or the Library if they have none).
+        Used when the request names no topic, e.g. 'quiz me on my notes', where a vector search has
+        nothing specific to match."""
+        own = self._raw_collection(user_id)
+        if own is not None and own.count():
+            col, shared = own, False
+        else:
+            try:
+                col, shared = self.client.get_collection(LIBRARY_COLLECTION), True
+            except Exception:
+                return []
+        got = col.get(include=["documents", "metadatas"], where=self._where(sources))
+        rows = sorted(zip(got["documents"], got["metadatas"]),
+                      key=lambda r: (r[1].get("source_file", ""), r[1].get("chunk_index", 0)))
+        if not rows:
+            return []
+        step = max(1, len(rows) // n)
+        return [{"content": doc, "source_file": meta.get("source_file", "unknown"), "page": meta.get("page", 0),
+                 "chunk_index": meta.get("chunk_index", 0), "similarity_score": 1.0, "shared": shared,
+                 "metadata": meta}
+                for doc, meta in rows[::step][:n]]
+
     def has_documents(self, user_id: str) -> bool:
         col = self._raw_collection(user_id)
         return bool(col and col.count()) or bool(self._library_collection_count())

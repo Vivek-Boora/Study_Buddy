@@ -37,10 +37,10 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 
-from agents.academic_agent import AcademicAgent, citations_for
+from agents.academic_agent import GENERIC_QUERY, AcademicAgent, citations_for
 from agents.guardrail_agent import GuardrailAgent
 from agents.personalization_agent import PersonalizationAgent
-from agents.reranker_agent import RerankerAgent
+from agents.reranker_agent import RerankerAgent, is_admin
 from backend.chroma_manager import chroma_manager
 from backend.config import HISTORY_TURNS, MEMORY_DB, RELEVANCE_THRESHOLD, TOP_K
 
@@ -126,16 +126,31 @@ def smalltalk_node(state: StudyState) -> Dict[str, Any]:
             "trace": state["trace"] + ["smalltalk"]}
 
 
+QUIZ_TOP_K, QUIZ_KEEP = 10, 6   # a quiz should draw on more of the notes than a single answer
+
+
 def retrieve(state: StudyState) -> Dict[str, Any]:
     search_query = academic().condense(state["query"], _history(state))
-    result = chroma_manager.query_user_collection(
-        state["user_id"], search_query, top_k=TOP_K, sources=state.get("sources") or None)
+    sources = state.get("sources") or None
+    if search_query.strip().strip("'\"") == GENERIC_QUERY:
+        # No topic named: a vector search has nothing to match, so take content from across the notes.
+        sample = [c for c in chroma_manager.sample_chunks(state["user_id"], n=40, sources=sources)
+                  if not is_admin(c["content"])]
+        keep = QUIZ_KEEP if state.get("mode") == "quiz" else TOP_K
+        step = max(1, len(sample) // keep)
+        return {"search_query": "(whole notes)", "chunks": sample[::step][:keep],
+                "trace": state["trace"] + ["retrieve"]}
+    top_k = QUIZ_TOP_K if state.get("mode") == "quiz" else TOP_K
+    result = chroma_manager.query_user_collection(state["user_id"], search_query, top_k=top_k, sources=sources)
     return {"search_query": search_query, "chunks": result.get("results", []),
             "trace": state["trace"] + ["retrieve"]}
 
 
 def rerank(state: StudyState) -> Dict[str, Any]:
-    ranked = reranker.rerank_chunks(state["search_query"], state.get("chunks", []))
+    if state.get("search_query") == "(whole notes)":     # sampled across the notes: already chosen
+        return {"chunks": state.get("chunks", []), "trace": state["trace"] + ["rerank"]}
+    keep = QUIZ_KEEP if state.get("mode") == "quiz" else None
+    ranked = reranker.rerank_chunks(state["search_query"], state.get("chunks", []), keep=keep)
     relevant = [c for c in ranked if c["similarity_score"] >= RELEVANCE_THRESHOLD]
     return {"chunks": relevant, "trace": state["trace"] + ["rerank"]}
 

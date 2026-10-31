@@ -36,9 +36,31 @@ MODES: Dict[str, Dict[str, str]] = {
     },
     "quiz": {
         "label": "Quiz me",
-        "instruction": "Create a 5-question multiple-choice quiz on the topic. For each question give options "
-                       "A-D. After all questions, add an '### Answer key' section with the correct option and a "
-                       "one-line explanation for each.",
+        "instruction": (
+            "Write a 5-question multiple-choice quiz that checks UNDERSTANDING of the subject matter: concepts, "
+            "definitions, how something works, comparisons, and applying an idea to a small scenario.\n"
+            "Rules:\n"
+            "- Never ask about exam pattern, marks, credits, units, contact hours, course codes or textbooks "
+            "unless the student explicitly asks for that.\n"
+            "- Each question tests a DIFFERENT idea; no two questions about the same fact.\n"
+            "- Exactly one correct option. The three wrong options must be plausible (common misconceptions or "
+            "closely related terms) and similar in length and style to the correct one. No 'all of the above'.\n"
+            "- Spread the correct answers across A, B, C and D.\n"
+            "- Difficulty: two easy, two medium, one that needs reasoning or a short worked example.\n"
+            "- For any calculation question, work the full solution out FIRST, then write the options so the "
+            "correct one equals your result exactly; the answer key's working must match that option. If you "
+            "are not certain of the arithmetic, ask a conceptual question instead.\n"
+            "- Use only facts that appear in the study material when material is provided.\n"
+            "- No citation tags, bold text or hints inside questions or options; citations go only in the "
+            "answer key.\n"
+            "Format exactly:\n"
+            "**Q1.** question text\n"
+            "- A) option\n- B) option\n- C) option\n- D) option\n"
+            "(blank line between questions)\n"
+            "### Answer key\n"
+            "1. **B** — one-sentence reason [S#]\n"
+            "(one line per question)"
+        ),
     },
 }
 

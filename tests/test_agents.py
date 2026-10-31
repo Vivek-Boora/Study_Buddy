@@ -50,3 +50,32 @@ def test_graph_routes():
     assert graph.after_rerank({"chunks": []}) == "generate_general"
     nodes = set(graph.study_graph.get_graph().nodes)
     assert {"preprocess", "guardrail", "retrieve", "rerank", "generate_rag", "generate_general"} <= nodes
+
+
+ADMIN_CHUNK = ("Unit 3 has two questions of 20 marks each with internal choice; CIE 50 marks, SEE 50 marks; "
+               "credits 3; textbooks listed below.")
+CONCEPT_CHUNK = "A deadlock needs mutual exclusion, hold and wait, no preemption and circular wait."
+
+
+def test_reranker_drops_exam_admin_chunks_for_concept_questions():
+    chunks = [{"content": ADMIN_CHUNK, "source_file": "syllabus", "similarity_score": 0.6},
+              {"content": CONCEPT_CHUNK, "source_file": "notes", "similarity_score": 0.5},
+              {"content": CONCEPT_CHUNK + " Prevention breaks one condition.", "source_file": "notes2",
+               "similarity_score": 0.45}]
+    out = RerankerAgent().rerank_chunks("deadlock conditions prevention", chunks)
+    assert all(c["source_file"] != "syllabus" for c in out)
+
+
+def test_reranker_keeps_admin_chunks_when_asked_about_the_course():
+    chunks = [{"content": ADMIN_CHUNK, "source_file": "syllabus", "similarity_score": 0.6},
+              {"content": CONCEPT_CHUNK, "source_file": "notes", "similarity_score": 0.5},
+              {"content": CONCEPT_CHUNK + " Prevention breaks one condition.", "source_file": "notes2",
+               "similarity_score": 0.45}]
+    out = RerankerAgent().rerank_chunks("unit 3 exam marks", chunks)
+    assert out[0]["source_file"] == "syllabus"
+
+
+def test_quiz_prompt_keeps_answers_out_of_the_options():
+    rules = PersonalizationAgent.mode_instruction("quiz")
+    assert "citations go only in the answer key" in rules
+    assert "exam pattern" in rules
