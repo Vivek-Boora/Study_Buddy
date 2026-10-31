@@ -141,7 +141,7 @@ label(ax, 2.05, 2.38, "answer", color=GREY, size=9)
 mids = [("Upload", "loaders → splitter\n→ embeddings", "white", INK, LINE),
         ("LangGraph", "8 nodes · memory", "violet", VIOLET, "#7C3AED"),
         ("LangChain + Groq", "LCEL · gpt-oss", "green", GREEN, GREEN),
-        ("Guardrail", "intent + injection", "amber", AMBER, AMBER)]
+        ("Guardrail", "LLM classifier", "amber", AMBER, AMBER)]
 for i, (t, s, f, tc, ec) in enumerate(mids):
     x = 0.1 + i * 2.45
     box(ax, x, 1.18, 2.27, 0.88, t, s, edge=ec, fill=f, tcolor=tc)
@@ -196,12 +196,12 @@ ax.plot([5.07, 9.5], [3.01, 3.01], color=LINE, lw=1.2)
 arrow(ax, (9.5, 3.01), (9.5, 2.22), color=LINE)
 ax.plot([2.46, 2.46, 9.5], [1.5, 0.55, 0.55], color=RED, lw=1.2, ls=(0, (3, 2)))
 arrow(ax, (9.5, 0.55), (9.5, 1.5), color=RED, ls=(0, (3, 2)))
-label(ax, 3.05, 2.65, "hi / thanks", size=9)
+label(ax, 3.05, 2.65, "small talk", size=9)
 label(ax, 3.42, 2.0, "notes", size=9)
 label(ax, 4.9, 1.2, "no notes", size=9)
 label(ax, 6.78, 2.42, "relevant", color=GREEN, size=9, ha="right")
 label(ax, 6.9, 1.82, "score < 0.35", color=RED, size=9, ha="left")
-label(ax, 5.8, 0.38, "blocked → straight to finalize", color=RED, size=9.5)
+label(ax, 5.8, 0.38, "off-topic or harmful → declined, straight to finalize", color=RED, size=9.5)
 label(ax, 0.05, 3.38, "Median time per step (measured)", color=BLUE, ha="left", size=10,
       fontweight="bold")
 label(ax, 0.05, 0.1, "dashed = conditional edge", color=GREY, ha="left", size=9)
@@ -209,12 +209,12 @@ save(fig, "workflow")
 
 # 6. Results — measured latency per route (10 x 3.09) -------------------------------------
 groups = {"Answer from notes": "documents", "General knowledge": "general", "Small talk": "smalltalk",
-          "Blocked": "blocked"}
+          "Declined / refused": "blocked"}
 fig = plt.figure(figsize=(10, 3.09))
 ax = fig.add_axes([0.22, 0.17, 0.55, 0.66])
-fig.text(0.01, 0.92, "Time per question, split by LangGraph step  (mean of 10 real questions)",
+fig.text(0.01, 0.92, f"Time per question, split by LangGraph step  (mean of {len(rows)} real questions)",
          fontsize=11.5, color=INK, fontweight="bold")
-segments = [("retrieve + rerank", GREEN), ("LLM answer", BLUE), ("other steps", LINE)]
+segments = [("guardrail (LLM)", AMBER), ("retrieve + rerank", GREEN), ("LLM answer", BLUE), ("other steps", LINE)]
 labels, data = [], []
 for name, route in groups.items():
     rs = [r for r in rows if r["route"] == route]
@@ -224,11 +224,12 @@ for name, route in groups.items():
     def avg(f, rs=rs):
         return sum(f(r) for r in rs) / len(rs)
 
+    guard = avg(lambda r: r["nodes"].get("guardrail", 0))
     retrieve = avg(lambda r: r["nodes"].get("retrieve", 0) + r["nodes"].get("rerank", 0))
     generate = avg(lambda r: sum(r["nodes"].get(k, 0) for k in ("generate_rag", "generate_general", "smalltalk")))
-    other = avg(lambda r: sum(r["nodes"].get(k, 0) for k in ("preprocess", "guardrail", "finalize")))
+    other = avg(lambda r: sum(r["nodes"].get(k, 0) for k in ("preprocess", "finalize")))
     labels.append(f"{name} (n={len(rs)})")
-    data.append((retrieve, generate, other))
+    data.append((guard, retrieve, generate, other))
 ys = list(range(len(labels)))[::-1]
 for y, parts in zip(ys, data):
     left = 0
@@ -247,10 +248,10 @@ for side in ("left", "bottom"):
     ax.spines[side].set_color(LINE)
 ax.set_xlim(0, max(sum(d) for d in data) * 1.2)
 for i, (name, color) in enumerate(segments):
-    fig.patches.append(FancyBboxPatch((0.8, 0.7 - i * 0.13), 0.014, 0.065, transform=fig.transFigure,
+    fig.patches.append(FancyBboxPatch((0.8, 0.74 - i * 0.12), 0.014, 0.06, transform=fig.transFigure,
                                       fc=color, ec="none", boxstyle="square,pad=0"))
-    fig.text(0.82, 0.712 - i * 0.13, name, fontsize=10.5, color=INK)
-fig.text(0.8, 0.2, "The LLM call dominates;\nrefusals cost milliseconds.", fontsize=9.8, color=GREY)
+    fig.text(0.82, 0.75 - i * 0.12, name, fontsize=10.5, color=INK)
+fig.text(0.8, 0.14, "Off-topic and harmful\nrequests stop at the\nguardrail in under 1 s.", fontsize=9.8, color=GREY)
 fig.savefig(OUT / "results.svg", facecolor="white")
 fig.savefig(OUT / "results.png", dpi=400, facecolor="white")
 plt.close(fig)

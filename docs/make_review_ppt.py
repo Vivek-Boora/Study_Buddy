@@ -134,8 +134,8 @@ set_paras(shp(s, "Rounded Rectangle 18"), ["LangChain + Groq", "LCEL chains, gpt
 set_paras(shp(s, "Rounded Rectangle 19"), ["ChromaDB + MiniLM retrieval"])
 set_paras(shp(s, "TextBox 20"), ["≈ 2 s"])
 set_paras(shp(s, "TextBox 21"), ["answer from notes, with page citations"])
-set_paras(shp(s, "TextBox 22"), ["9 ms"])
-set_paras(shp(s, "TextBox 23"), ["to refuse a harmful request"])
+set_paras(shp(s, "TextBox 22"), ["< 1 s"])
+set_paras(shp(s, "TextBox 23"), ["to decline an off-topic or harmful request"])
 set_paras(shp(s, "TextBox 24"), ["Every answer shows its sources and the path it took through the graph."])
 notes(s, "Students upload notes and ask questions; a LangGraph workflow of four agents answers from those notes "
          "with citations, in about two seconds.")
@@ -187,7 +187,7 @@ set_paras(shp(s, "Rounded Rectangle 15"), ["gpt-oss-120b"])
 set_paras(shp(s, "Rounded Rectangle 16"), ["top-k 6"])
 set_paras(shp(s, "Rounded Rectangle 17"), ["threshold 0.35"])
 set_paras(shp(s, "Rounded Rectangle 18"), ["LangGraph (workflow)"])
-set_paras(shp(s, "Rounded Rectangle 19"), ["preprocess, then guardrail"])
+set_paras(shp(s, "Rounded Rectangle 19"), ["preprocess, then LLM guardrail"])
 set_paras(shp(s, "Rounded Rectangle 21"), ["Route: small talk, notes or general"])
 set_paras(shp(s, "Rounded Rectangle 23"), ["retrieve → rerank → answer"])
 set_paras(shp(s, "Rounded Rectangle 25"), ["finalize: save the turn to memory"])
@@ -219,13 +219,13 @@ s = S[8]
 s.shapes.title.text_frame.paragraphs[0].runs[0].text = "Results"
 delete(s, "Fronts figure", "Hypervolume chart")
 picture(s, "results", 1.0, 1.4, 11.3)
-set_paras(shp(s, "TextBox 10"), ["2.04 s"])
+set_paras(shp(s, "TextBox 10"), ["2.15 s"])
 set_paras(shp(s, "TextBox 11"), ["average answer from notes, retrieval + LLM"])
-set_paras(shp(s, "TextBox 13"), ["9 ms"])
-set_paras(shp(s, "TextBox 14"), ["guardrail refusal of a harmful request"])
-set_paras(shp(s, "TextBox 16"), ["5 / 5"])
+set_paras(shp(s, "TextBox 13"), ["0.79 s"])
+set_paras(shp(s, "TextBox 14"), ["LLM guardrail declines off-topic or harmful requests"])
+set_paras(shp(s, "TextBox 16"), ["10 / 10"])
 set_paras(shp(s, "TextBox 17"), ["offline tests pass: guardrail, reranker, routing"])
-notes(s, "Measured on ten real questions streamed through the API.")
+notes(s, "Measured on eleven real questions streamed through the API (docs/figures/run_benchmark.py).")
 
 # 10 Applications and SDGs -------------------------------------------------------------------------------------------
 s = S[9]
@@ -249,7 +249,7 @@ s = S[10]
 for head_box, head, body_box, body in [
         ("TextBox 9", "Grounded answers", "TextBox 10", "From the student's notes and syllabus, with page citations"),
         ("TextBox 13", "Agentic workflow", "TextBox 14", "Four agents in one LangGraph StateGraph, every step visible"),
-        ("TextBox 17", "Safe and fast", "TextBox 18", "Harmful requests refused in ms; answers in about 2 s")]:
+        ("TextBox 17", "Safe and on task", "TextBox 18", "An LLM guardrail declines off-topic and harmful requests")]:
     set_paras(shp(s, head_box), [head])
     set_paras(shp(s, body_box), [body])
 for name, label in zip(["Rounded Rectangle 20", "Rounded Rectangle 21", "Rounded Rectangle 22", "Rounded Rectangle 23"],
