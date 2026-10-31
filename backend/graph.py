@@ -27,7 +27,6 @@ Study Buddy agent workflow as a LangGraph StateGraph.
 
 Conversation memory is kept per (student, chat) thread by a SQLite checkpointer.
 """
-import re
 import sqlite3
 import time
 from typing import Annotated, Any, Dict, Iterator, List, Literal, Optional, TypedDict
@@ -44,13 +43,6 @@ from agents.reranker_agent import RerankerAgent, is_admin
 from backend.chroma_manager import chroma_manager
 from backend.config import HISTORY_TURNS, MEMORY_DB, RELEVANCE_THRESHOLD, TOP_K
 
-SMALLTALK = re.compile(
-    r"^\s*(hi+|hello|hey|hii+|yo|thanks?|thank\s+you|ok(ay)?|bye|goodbye|good\s+(morning|afternoon|evening|night)"
-    r"|how\s+are\s+you|who\s+are\s+you|what\s+can\s+you\s+do|what\s+are\s+you|help)\b[\s!.?,]*(study\s*buddy)?[\s!.?]*$",
-    re.I,
-)
-
-
 class StudyState(TypedDict, total=False):
     messages: Annotated[List[AnyMessage], add_messages]  # persisted chat memory
     user_id: str
@@ -62,6 +54,7 @@ class StudyState(TypedDict, total=False):
     use_documents: bool
     sources: Optional[List[str]]
     route: str
+    guard: str            # the guardrail's category for this turn
     blocked: bool
     chunks: List[Dict[str, Any]]
     answer: str
@@ -103,19 +96,24 @@ def preprocess(state: StudyState) -> Dict[str, Any]:
 
 
 def guardrail_node(state: StudyState) -> Dict[str, Any]:
-    result = guardrail.run(state["query"])
-    route = "blocked" if result["blocked"] else _choose_route(state)
+    # An LLM classifier decides: study / smalltalk / off_topic / harmful / prompt_injection / self_harm
+    result = guardrail.run(state["query"], history=_history(state))
+    if result["blocked"]:
+        route = "blocked"
+    elif result["category"] == "smalltalk":
+        route = "smalltalk"
+    else:
+        route = _choose_route(state)
     return {
         "blocked": result["blocked"],
         "answer": result["answer"],
         "route": route,
+        "guard": result["category"],
         "trace": state["trace"] + ["guardrail"],
     }
 
 
 def _choose_route(state: StudyState) -> str:
-    if SMALLTALK.match(state["query"]):
-        return "smalltalk"
     if state.get("use_documents", True) and chroma_manager.has_documents(state["user_id"]):
         return "documents"
     return "general"
@@ -252,6 +250,7 @@ def _result(final: Dict[str, Any], mode: str) -> Dict[str, Any]:
         "citations": final.get("citations", []),
         "route": final.get("route"),
         "blocked": final.get("blocked", False),
+        "guard": final.get("guard"),
         "corrected_query": final.get("query") if final.get("corrections") else None,
         "corrections": final.get("corrections", []),
         "search_query": final.get("search_query") or None,

@@ -43,6 +43,7 @@ RAG_PROMPT = ChatPromptTemplate.from_messages([
     ("system", PERSONA + "\n\n"
      "Answer using the student's own study material below.\n"
      "Grounding rules:\n"
+     "- If the Style rules below say how to use the material (for example a quiz), they take precedence.\n"
      "- Base the answer on the material. If it only partly covers the question, answer from it first, then add "
      "a section headed 'Additional context (not from your notes)'. If it does not cover the question at all, "
      "say so in one line before answering.\n"
