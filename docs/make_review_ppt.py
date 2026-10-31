@@ -111,15 +111,14 @@ notes(s, "Introduce Study Buddy and the team.")
 
 # 2 Table of contents ----------------------------------------------------------------------------
 s = S[1]
-items = [("3", "Abstract"), ("4", "Problem Statement and Objectives"), ("5", "System Architecture"),
-         ("6", "LangGraph Workflow"), ("7", "Implementation"), ("8", "Tools Used"), ("9", "Results"),
-         ("10", "Applications and SDGs"), ("11", "Conclusion")]
+items = ["Abstract", "Problem Statement and Objectives", "System Architecture", "LangGraph Workflow",
+         "Implementation", "Tools Used", "Results", "Applications and SDGs", "Conclusion"]
 ovals = ["Oval 9", "Oval 12", "Oval 15", "Oval 18", "Oval 21", "Oval 24", "Oval 27", "Oval 30", "Oval 33"]
-for i, (num, label) in enumerate(items):
-    set_paras(shp(s, ovals[i]), [num])
+for i, label in enumerate(items):
+    set_paras(shp(s, ovals[i]), [str(i + 1)])          # agenda order 1-9 (not slide numbers)
     set_paras(shp(s, f"TOC item {i + 1}"), [label])
-delete(s, "TOC tile 10", "Oval 36", "TOC item 10")
-notes(s, "Roadmap of the talk; the circles give the slide number.")
+delete(s, "TOC tile 10", "Oval 36", "TOC item 10", "TextBox 38")   # TextBox 38: "Circle shows the slide number"
+notes(s, "Roadmap of the talk, in order.")
 
 # 3 Abstract ----------------------------------------------------------------------------------------
 s = S[2]
