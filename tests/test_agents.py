@@ -98,3 +98,33 @@ def test_quiz_prompt_keeps_answers_out_of_the_options():
     rules = PersonalizationAgent.mode_instruction("quiz")
     assert "citations go only in the answer key" in rules
     assert "Never ask about the document itself" in rules
+
+
+QUIZ = "**Q1.** What is 2 + 2?\n- A) 3\n- B) 4\n- C) 5\n- D) 6\n\n### Answer key\n1. **A** — two plus two [S1]"
+
+
+class _Chain:
+    def __init__(self, result=None, error=None):
+        self.result, self.error = result, error
+
+    def invoke(self, _inputs):
+        if self.error:
+            raise self.error
+        return self.result
+
+
+def _agent_with_review(chain):
+    from agents.academic_agent import AcademicAgent
+    agent = AcademicAgent.__new__(AcademicAgent)      # skip building real LLM chains
+    agent.quiz_review_chain = chain
+    return agent
+
+
+def test_quiz_review_applies_a_corrected_quiz():
+    fixed = QUIZ.replace("1. **A**", "1. **B**")
+    assert _agent_with_review(_Chain(result=fixed)).review_quiz(QUIZ) == fixed
+
+
+def test_quiz_review_keeps_the_original_when_the_check_fails_or_breaks_the_quiz():
+    assert _agent_with_review(_Chain(error=TimeoutError())).review_quiz(QUIZ) == QUIZ
+    assert _agent_with_review(_Chain(result="Looks fine to me.")).review_quiz(QUIZ) == QUIZ

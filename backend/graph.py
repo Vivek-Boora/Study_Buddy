@@ -157,6 +157,8 @@ def generate_rag(state: StudyState) -> Dict[str, Any]:
     chunks = state["chunks"]
     answer = academic().answer_from_documents(
         state["query"], chunks, _history(state), personalizer.mode_instruction(state.get("mode", "standard")))
+    if state.get("mode") == "quiz":
+        answer = academic().review_quiz(answer, chunks)    # second pass: fix wrong keys / ambiguous options
     return {"answer": answer, "citations": citations_for(chunks), "route": "documents",
             "trace": state["trace"] + ["generate_rag"]}
 
@@ -168,6 +170,8 @@ def generate_general(state: StudyState) -> Dict[str, Any]:
                 "line: '_Not found in your uploaded notes — answering from general knowledge._'")
     answer = academic().answer_general(
         state["query"], _history(state), personalizer.mode_instruction(state.get("mode", "standard")), note)
+    if state.get("mode") == "quiz":
+        answer = academic().review_quiz(answer)
     return {"answer": answer, "route": "general", "trace": state["trace"] + ["generate_general"]}
 
 

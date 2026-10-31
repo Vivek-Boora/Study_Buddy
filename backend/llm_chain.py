@@ -30,6 +30,23 @@ def get_fast_llm() -> ChatGroq:
     return get_llm(GROQ_FAST_MODEL, temperature=0.0)
 
 
+@lru_cache(maxsize=1)
+def get_review_llm() -> ChatGroq:
+    """Checker for generated quizzes: the main model, deterministic, 'medium' reasoning (enough to catch wrong
+    answer keys in testing), and a hard time limit so a slow check never holds up the student."""
+    if not GROQ_API_KEY:
+        raise LLMNotConfigured("GROQ_API_KEY is not set. Add it to the .env file.")
+    return ChatGroq(
+        api_key=GROQ_API_KEY,
+        model=GROQ_MODEL,
+        temperature=0.0,
+        max_tokens=4096,
+        reasoning_effort="medium",
+        max_retries=0,
+        timeout=15,
+    )
+
+
 def get_llm_chain(template: str, model_name: str = GROQ_MODEL):
     """prompt | llm | parser — a plain LCEL chain for one-off prompts."""
     return PromptTemplate.from_template(template) | get_llm(model_name) | StrOutputParser()

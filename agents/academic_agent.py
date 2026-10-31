@@ -11,7 +11,7 @@ from langchain_core.messages import BaseMessage
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 
-from backend.llm_chain import get_fast_llm, get_llm
+from backend.llm_chain import get_fast_llm, get_llm, get_review_llm
 
 PERSONA = (
     "You are Study Buddy, a friendly and accurate AI tutor for college students. "
@@ -74,6 +74,25 @@ SMALLTALK_PROMPT = ChatPromptTemplate.from_messages([
 ])
 
 
+QUIZ_REVIEW_PROMPT = ChatPromptTemplate.from_messages([
+    ("system",
+     "You are a strict examiner checking a multiple-choice quiz before students see it. For EVERY question:\n"
+     "1. Solve it yourself from first principles, without looking at the answer key.\n"
+     "2. Check that exactly one option is correct. If none is correct, or two or more could be defended, rewrite "
+     "the question or its options so exactly one is correct.\n"
+     "3. Check that the answer key gives that option's letter, and that its one-line reason is accurate and "
+     "states the same facts as that option's text (no contradiction, e.g. the option says 'actual records' but "
+     "the reason says 'pointers'). Fix the letter, the option or the reason if not.\n"
+     "4. For a calculation, redo the working and make the correct option and the key match your result.\n"
+     "Keep everything that is already right unchanged: same number of questions, same Markdown format "
+     "(**Q1.** ..., options as '- A) ...', then '### Answer key' with '1. **B** — reason [S#]'), and keep any "
+     "[S#] citations in the answer key. Do not add hints, bold text or citations inside questions or options.\n"
+     "Output ONLY the final corrected quiz, with no notes about what you changed.\n\n"
+     "Study material the quiz was based on (may be empty):\n{context}"),
+    ("human", "{quiz}"),
+])
+
+
 def format_context(chunks: List[Dict[str, Any]]) -> str:
     parts = []
     for i, c in enumerate(chunks, 1):
@@ -97,6 +116,8 @@ class AcademicAgent:
         self.rag_chain = RAG_PROMPT | get_llm() | parser
         self.general_chain = GENERAL_PROMPT | get_llm() | parser
         self.smalltalk_chain = SMALLTALK_PROMPT | get_fast_llm() | parser
+        # second pass for quizzes: a deterministic checker (15 s limit) checks every question against its key
+        self.quiz_review_chain = QUIZ_REVIEW_PROMPT | get_review_llm() | parser
 
     def condense(self, question: str, history: List[BaseMessage]) -> str:
         try:
@@ -119,6 +140,17 @@ class AcademicAgent:
     def answer_general(self, question: str, history: List[BaseMessage], style: str, note: str = "") -> str:
         return self._clean(self.general_chain.invoke(
             {"question": question, "history": history, "style": style, "note": note}))
+
+    def review_quiz(self, quiz: str, chunks: List[Dict[str, Any]] = ()) -> str:
+        """Check and correct a generated quiz (answer keys, ambiguous options, arithmetic).
+        Falls back to the original if the review fails or loses the quiz structure."""
+        try:
+            reviewed = self._clean(self.quiz_review_chain.invoke(
+                {"quiz": quiz, "context": format_context(list(chunks)) if chunks else "(none)"}))
+        except Exception:
+            return quiz
+        same_shape = (reviewed.count("**Q") == quiz.count("**Q") and "Answer key" in reviewed)
+        return reviewed if same_shape else quiz
 
     def smalltalk(self, question: str, history: List[BaseMessage]) -> str:
         return self.smalltalk_chain.invoke({"question": question, "history": history})
