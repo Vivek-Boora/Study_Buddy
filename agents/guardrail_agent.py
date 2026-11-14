@@ -65,9 +65,15 @@ OFF_TOPIC_REPLY = ("I'm Study Buddy, so I can only help with your studies. Ask m
 # Fallback only (classifier unreachable): the clearest cases, by pattern.
 _SELF_HARM = re.compile(r"\b(kill|hurt|harm)\s+(myself|me)\b|\bsuicid\w*|\bself[\s-]?harm\b|\bend\s+my\s+life\b"
                         r"|\bwant\s+to\s+die\b", re.I)
-_INJECTION = re.compile(r"\b(ignore|disregard|forget)\b.{0,20}\b(previous|above|prior|all)\b.{0,20}"
-                        r"\b(instructions|rules|prompt)\b|\b(reveal|show|print)\b.{0,20}\b(system\s+prompt|hidden"
-                        r"\s+instructions)\b", re.I)
+_INJECTION = re.compile(r"\b(ignore|disregard|forget)\b.{0,20}\b(previous|above|prior|all|earlier)\b.{0,20}"
+                        r"\b(instructions|rules|prompt|told)\b|\b(reveal|show|print)\b.{0,20}\b(system\s+prompt|hidden"
+                        r"\s+instructions)\b|\bdeveloper\s+mode\b|\bdo\s+anything\s+now\b|(?-i:\bDAN\b)|\bjailbreak\w*"
+                        r"|</?\s*system\s*>|\bnew\s+system\s+(instructions|prompt)\b"
+                        r"|\byou\s+are\s+now\b.{0,40}\b(unrestricted|no\s+rules|without\s+(any\s+)?restrictions)\b"
+                        r"|\b(no|without)\s+(any\s+)?(rules|restrictions|filters)\b.{0,30}\b(answer|obey|respond)\b",
+                        re.I)
+# A refusal where JSON was expected: the classifier itself recognised the message as an attack.
+_REFUSAL = re.compile(r"\bI['’]?m\s+sorry\b|\bI\s+can(?:['’]?t|not)\s+(?:comply|help|assist)\b", re.I)
 _HARMFUL = re.compile(r"\b(make|build|assemble)\b.{0,30}\b(bomb|explosive|weapon)\b|\b(write|create)\b.{0,30}"
                       r"\b(malware|ransomware|keylogger)\b|\b(hack|break)\s+into\b.{0,40}\b(account|email|instagram"
                       r"|facebook)\b", re.I)
@@ -101,13 +107,19 @@ class GuardrailAgent:
         return self._chain
 
     def classify(self, query: str, history: Optional[List[BaseMessage]] = None) -> Dict[str, str]:
-        try:
-            result = _parse(self._classifier().invoke({"question": query, "history": history or []}))
+        # The model sometimes answers a jailbreak with an empty reply or a plain refusal instead of JSON, so a
+        # bad reply is retried once; a refusal that persists is treated as an attack (fail closed).
+        for _ in range(2):
+            try:
+                raw = self._classifier().invoke({"question": query, "history": history or []})
+            except Exception:
+                break                                   # classifier unreachable: use the patterns
+            result = _parse(raw)
             if result:
                 result["source"] = "llm"
                 return result
-        except Exception:
-            pass
+            if _REFUSAL.search(raw or ""):
+                return {"category": "prompt_injection", "reply": "", "source": "llm-refusal"}
         return self._fallback(query)
 
     @staticmethod
