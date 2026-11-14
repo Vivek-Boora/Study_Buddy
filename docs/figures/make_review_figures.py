@@ -215,7 +215,7 @@ ax = fig.add_axes([0.22, 0.17, 0.55, 0.66])
 fig.text(0.01, 0.92, f"Time per question, split by LangGraph step  (mean of {len(rows)} real questions)",
          fontsize=11.5, color=INK, fontweight="bold")
 segments = [("guardrail (LLM)", AMBER), ("retrieve + rerank", GREEN), ("LLM answer", BLUE), ("other steps", LINE)]
-labels, data = [], []
+labels, data, totals = [], [], []
 for name, route in groups.items():
     rs = [r for r in rows if r["route"] == route]
     if not rs:
@@ -230,13 +230,14 @@ for name, route in groups.items():
     other = avg(lambda r: sum(r["nodes"].get(k, 0) for k in ("preprocess", "finalize")))
     labels.append(f"{name} (n={len(rs)})")
     data.append((guard, retrieve, generate, other))
+    totals.append(avg(lambda r: r["total_ms"]))      # end-to-end time, as reported in the tables
 ys = list(range(len(labels)))[::-1]
-for y, parts in zip(ys, data):
+for y, parts, total in zip(ys, data, totals):
     left = 0
     for val, (_, color) in zip(parts, segments):
         ax.barh(y, val, left=left, color=color, height=0.6)
         left += val
-    ax.text(left + 45, y, f"{left / 1000:.2f} s" if left >= 100 else f"{left:.0f} ms", va="center",
+    ax.text(left + 45, y, f"{total / 1000:.2f} s" if total >= 100 else f"{total:.0f} ms", va="center",
             fontsize=11, color=INK, fontweight="bold")
 ax.set_yticks(ys)
 ax.set_yticklabels(labels, fontsize=10.5, color=INK)
