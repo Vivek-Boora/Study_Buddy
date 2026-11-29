@@ -405,7 +405,7 @@ ABSTRACT = [
     "and keyword score and answered by a LangChain chain in one of five learning modes; quizzes get a second pass "
     "that re-solves every question. A FastAPI backend streams each graph step to a React dashboard. In 11 measured "
     f"questions, answers from notes took {T_NOTES:.1f} seconds on average and declined requests under one second, "
-    "and 12 offline tests pass.",
+    "and 14 offline tests pass.",
 ]
 set_text(els[37], ABSTRACT[0])
 assert text_of(els[38]).startswith("The literature")      # the template's second paragraph
@@ -758,7 +758,7 @@ table("4.2", "Data used in the project", ["Data", "Content", "Used for"],
       [["Syllabus Library", "The department's UG syllabus PDF, indexed once in a shared collection", "Retrieval of course outcomes, units and textbooks"],
        ["Sample notes", "Operating Systems notes uploaded to a student collection", "Grounded answers, citations and quizzes"],
        ["Benchmark questions", "11 questions: 6 from notes, 1 general, 2 small talk, 2 declined", "Latency and routing measurements"],
-       ["Unit tests", "12 offline tests with a fake language model", "Guardrail, reranker, graph routes and quiz checking"]],
+       ["Unit tests", "14 offline tests with a fake language model", "Guardrail, reranker, graph routes and quiz checking"]],
       [1900, 4000, 2829])
 
 # ===================================== Chapter 5 =====================================
@@ -855,7 +855,7 @@ para("body", "The answer prompt tells the model that retrieved notes are referen
 # ===================================== Chapter 6 =====================================
 chapter(6, "Testing and Validation")
 section("6.1", "Data interpretation")
-para("body", "Two kinds of test were run. Twelve offline unit tests use a fake language model and cover the "
+para("body", "Two kinds of test were run. Fourteen offline unit tests use a fake language model and cover the "
              "guardrail, typo fixes, the reranker, graph routes and quiz checking. A benchmark script streamed 11 "
              "real questions through the /chat/stream endpoint and recorded the route, the guardrail category and "
              "the time of every LangGraph node. Table 6.1 lists the questions and what happened.", keep=True)
@@ -884,10 +884,10 @@ para("body", "**Threats to validity.** The benchmark has only 11 questions and e
              "load of the model service; the same checks on a slower day gave higher values. The general-knowledge "
              "route has one question.")
 section("6.3", "Test results")
-para("body", "All 12 offline tests pass. Table 6.4 lists the areas they cover.", keep=True)
+para("body", "All 14 offline tests pass. Table 6.4 lists the areas they cover.", keep=True)
 table("6.4", "Offline unit tests",
       ["Area", "Tests", "What is checked"],
-      [["Guardrail", 4, "Follows the classifier; uses fixed text for self-harm; falls back to patterns when the classifier is down; tolerates a malformed reply"],
+      [["Guardrail", 6, "Follows the classifier; uses fixed text for self-harm; falls back to patterns when the classifier is down; tolerates a malformed reply; treats a classifier refusal as an attack; catches jailbreak phrases when the classifier returns nothing"],
        ["Typo fixes", 1, "Keeps case and does not mangle words"],
        ["Reranker", 3, "Prefers keyword matches and drops duplicates; drops exam-admin chunks for concept questions; keeps them when asked about the course"],
        ["Graph routes", 1, "Each category follows the intended route"],

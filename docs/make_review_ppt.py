@@ -450,7 +450,7 @@ notes(logic, "Left: the decision logic as pseudocode (Pseudocode 5.2 and 5.3 in 
 set_title(test, "Testing and Validation")
 table(test, 0.65, 1.55, [1.9, 3.7, 2.4],
       ["Test", "What it covers", "Result"],
-      [["Offline unit tests", "Guardrail, typo fixes, reranker, graph routes, quiz check (fake model)", "12 of 12 pass"],
+      [["Offline unit tests", "Guardrail, typo fixes, reranker, graph routes, quiz check (fake model)", "14 of 14 pass"],
        ["Latency benchmark", "11 real questions streamed through the API", f"{T_NOTES:.2f} s from notes"],
        ["Guardrail checks", "Study questions, off-topic, harmful and injection requests",
         "Answered or declined as intended"],
@@ -460,7 +460,7 @@ card(test, 8.95, 1.55, 3.75, 5.0, "Threats to validity", ORANGE,
      ["Only 11 questions, one run each", "Times depend on the network and model load",
       "The quiz check is the same kind of model, so it can miss errors", "Quizzes took 9 to 29 s with the check"],
      size=14, head_size=18)
-notes(test, "Two kinds of tests: 12 offline unit tests with a fake model, and a benchmark of 11 real questions. "
+notes(test, "Two kinds of tests: 14 offline unit tests with a fake model, and a benchmark of 11 real questions. "
             "Manual checks covered the guardrail and the quizzes. Be open about the limits on the right.")
 
 # ---------------------------------------------------------------------------------------------
@@ -477,7 +477,7 @@ set_paras(shp(s, "TextBox 10"), [f"{T_NOTES:.2f} s"])
 set_paras(shp(s, "TextBox 11"), ["average answer from notes, retrieval + LLM"])
 set_paras(shp(s, "TextBox 13"), [f"{T_BLOCK:.2f} s"])
 set_paras(shp(s, "TextBox 14"), ["LLM guardrail declines off-topic or harmful requests"])
-set_paras(shp(s, "TextBox 16"), ["12 / 12"])
+set_paras(shp(s, "TextBox 16"), ["14 / 14"])
 set_paras(shp(s, "TextBox 17"), ["offline tests pass: guardrail, reranker, routing, quiz check"])
 notes(s, "Measured on eleven real questions streamed through the API (docs/figures/run_benchmark.py). Discussion: "
          "grounding with citations lets a student verify an answer; the guardrail costs about half a second; quizzes "
