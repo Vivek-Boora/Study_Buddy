@@ -102,6 +102,7 @@ poetry.lock
 # dotenv environment variables
 .env
 .env.*
+!.env.example
 
 # Database
 *.sqlite3
