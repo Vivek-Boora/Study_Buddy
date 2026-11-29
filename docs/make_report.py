@@ -962,18 +962,18 @@ add(make_table(P["potbl"], ["PO", "Outcome", "Level", "Justification"], [
     ["PO3", "Design/Development of Solutions", "3", "Eight-node StateGraph, ingestion and retrieval pipeline, guardrail, quiz checking and dashboard designed and built"],
     ["PO4", "Conduct Investigations of Complex Problems", "2", "Latency measured per route and per node on 11 questions; guardrail and quiz behaviour checked"],
     ["PO5", "Engineering Tool Usage", "3", "LangChain, LangGraph, ChromaDB, FastAPI, React, Groq API and pytest used"],
-    ["PO6", "The Engineer and The World", "2", "Supports SDG 4, 9 and 10 through accessible, personalised tutoring"],
+    ["PO6", "The Engineer and The World", "1", "Supports SDG 4, 9 and 10 through accessible, personalised tutoring"],
     ["PO7", "Ethics", "2", "Guardrail refuses harmful requests; answers are cited; student data is isolated; supportive reply for self-harm"],
     ["PO8", "Individual and Collaborative team work", "2", "Two-member team; division of work recorded in Table 1.3"],
     ["PO9", "Communication", "3", "Technical report in the prescribed format and a presentation"],
-    ["PO10", "Project Management and Finance", "2", "Work planned in phases (Table 1.2); version control; no purchase was required"],
+    ["PO10", "Project Management and Finance", "1", "Work planned in phases (Table 1.2); version control; no purchase was required"],
     ["PO11", "Life-Long Learning", "3", "Self-learned LangChain, LangGraph, RAG, vector databases and prompt design"],
 ], PO_WIDTHS))
 add(copy.deepcopy(P["spacer"]))
 add(copy.deepcopy(P["psoh"]))
 add(make_table(P["psotbl"], ["PSO", "Outcome", "Level", "Justification"], [
     ["PSO1", "Design AI and Data Science systems", "3", "An agentic RAG system with retrieval, guardrails and an application layer"],
-    ["PSO2", "Apply data science and AI for informed decisions", "2", "Hybrid scoring and a relevance threshold decide which notes are used; measurements guided the design"],
+    ["PSO2", "Apply data science and AI for informed decisions", "1", "Hybrid scoring and a relevance threshold decide which notes are used; measurements guided the design"],
     ["PSO3", "Build end-to-end AI systems", "3", "Ingestion, agents, API, dashboard and tests working end to end"],
 ], PO_WIDTHS))
 add(copy.deepcopy(P["spacer"]))

@@ -509,14 +509,14 @@ table(pos, 0.65, 1.4, [3.6, 1.0, 7.5],
        ["PO3 Design of solutions", "3", "Eight-node StateGraph, guardrail, quiz check and dashboard"],
        ["PO4 Investigations", "2", "Latency measured per route and node; behaviour checked"],
        ["PO5 Tool usage", "3", "LangChain, LangGraph, ChromaDB, FastAPI, React, Groq, pytest"],
-       ["PO6 Engineer and the world", "2", "Supports SDG 4, 9 and 10"],
+       ["PO6 Engineer and the world", "1", "Supports SDG 4, 9 and 10"],
        ["PO7 Ethics", "2", "Guardrail, cited answers, isolated student data"],
        ["PO8 Teamwork", "2", "Two-member team; division of work in the report"],
        ["PO9 Communication", "3", "Technical report and presentation"],
-       ["PO10 Project management", "2", "Work in phases; version control; no purchase"],
+       ["PO10 Project management", "1", "Work in phases; version control; no purchase"],
        ["PO11 Life-long learning", "3", "Self-learned LangChain, LangGraph, RAG and prompt design"]],
       size=13, row_h=0.4)
-label(pos, 0.65, 6.3, 12.1, 0.4, ["PSO1: 3    PSO2: 2    PSO3: 3   (levels: 3 high, 2 medium, 1 low; the authors' own assessment)"],
+label(pos, 0.65, 6.3, 12.1, 0.4, ["PSO1: 3    PSO2: 1    PSO3: 3   (levels: 3 high, 2 medium, 1 low; the authors' own assessment)"],
       size=14, color=GREY)
 notes(pos, "Levels and justifications are the authors' own assessment, as in the report (POs attained with "
            "justification, with the three PSOs).")
